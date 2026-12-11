@@ -1814,3 +1814,149 @@ export interface XtreamJob {
   started_at: number;
   finished_at: number | null;
 }
+
+// ---------- Control remoto de TV box (agente con root) ----------
+
+export interface DecoStatus {
+  uptime: number | null;
+  temp: number | null;
+  load: number | null;
+  ram_total_kb: number | null;
+  ram_free_kb: number | null;
+  data_total_kb: number | null;
+  data_free_kb: number | null;
+  system_free_kb: number | null;
+  app: string | null;
+  screen: 'on' | 'off' | null;
+  ip: string | null;
+  network: string | null;
+  wifi_ssid: string | null;
+  wifi_rssi: number | null;
+  wifi_speed: number | null;
+  adb_port: number | null;
+}
+
+export interface DecoAgent {
+  id: number;
+  uid: string;
+  name: string | null;
+  display_name: string;
+  notes: string;
+  enabled: boolean;
+  online: boolean;
+  live: boolean;
+  brand: string | null;
+  model: string | null;
+  android: string | null;
+  serial: string | null;
+  mac: string | null;
+  local_ip: string | null;
+  last_ip: string | null;
+  agent_version: string | null;
+  agent_outdated: boolean;
+  poll_seconds: number | null;
+  effective_poll_seconds: number;
+  status: Partial<DecoStatus>;
+  device_id: number | null;
+  device: { id: number; name: string | null; user_id: number | null; username: string | null; full_name: string | null } | null;
+  pending_commands: number;
+  first_seen_at: number | null;
+  last_seen_at: number | null;
+  inventory_at: number | null;
+  created_at: number;
+}
+
+export interface DecoInventory {
+  props: Record<string, string>;
+  packages: { package: string; version: string; code: number | null }[];
+}
+
+export type DecoCommandType =
+  | 'reboot'
+  | 'refresh'
+  | 'open_app'
+  | 'stop_app'
+  | 'uninstall_app'
+  | 'install_apk'
+  | 'send_file'
+  | 'key'
+  | 'update_agent'
+  | 'shell';
+
+export type DecoCommandStatus = 'pending' | 'sent' | 'done' | 'failed' | 'cancelled' | 'expired';
+
+export interface DecoCommand {
+  id: number;
+  agent_id: number;
+  agent_name?: string;
+  batch: string | null;
+  type: DecoCommandType;
+  label: string;
+  params: Record<string, unknown>;
+  status: DecoCommandStatus;
+  exit_code: number | null;
+  output: string;
+  timeout_seconds: number;
+  created_by: string | null;
+  created_at: number;
+  sent_at: number | null;
+  finished_at: number | null;
+  expires_at: number | null;
+}
+
+export interface DecoAgentDetail extends DecoAgent {
+  inventory: DecoInventory | null;
+  commands: DecoCommand[];
+}
+
+export interface DecoListResponse {
+  data: DecoAgent[];
+  summary: { total: number; online: number; hot: number; outdated: number; pending: number };
+  agent_version: string;
+}
+
+export interface DecoFile {
+  id: number;
+  name: string;
+  kind: 'apk' | 'file';
+  package_name: string | null;
+  version_name: string | null;
+  version_code: number | null;
+  size: number;
+  md5: string;
+  sha256: string | null;
+  created_by: string | null;
+  created_at: number;
+  missing: boolean;
+}
+
+export interface DecoSetup {
+  agent_url: string;
+  agent_url_custom: string;
+  enroll_token: string;
+  poll_seconds: number;
+  agent_version: string;
+  conf: string;
+  keys: string[];
+}
+
+export interface DecoCommandInput {
+  agent_ids: number[];
+  type: DecoCommandType;
+  params?: Record<string, unknown>;
+  expires_hours?: number;
+}
+
+export interface DecoCommandsResult {
+  batch: string | null;
+  created: number;
+  blocked: number;
+  commands: DecoCommand[];
+}
+
+export interface DecoAgentInput {
+  name?: string | null;
+  notes?: string;
+  enabled?: boolean;
+  poll_seconds?: number | null;
+}

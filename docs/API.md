@@ -836,6 +836,72 @@ Ajustes nuevos en `/settings`: `device_online_minutes` (10), `device_inactive_da
 `device_inactive_message_client` (false). `GET /dashboard` añade `"devices": {"online","total","open_alerts"}`
 y el objeto Usuario (cliente) añade `device_count`.
 
+### Control remoto de TV box (solo admin)
+
+TV box de la empresa con root que llevan el agente `server/tvbox/iptv-agente.sh` (ver
+[server/tvbox/README.md](../server/tvbox/README.md)). El equipo consulta al portal (sección 4); desde aquí se ve su estado
+y se le dejan órdenes. Los revendedores reciben 403 en todas estas rutas.
+
+Objeto **Equipo** (`/decos`):
+```json
+{
+  "id": 1, "uid": "73d00fbc…", "name": "Oficina Cartagena", "display_name": "Oficina Cartagena", "notes": "",
+  "enabled": true, "online": true, "live": false,
+  "brand": "Allwinner", "model": "TVN 01", "android": "7.1.2", "serial": "…", "mac": "02:1A:…",
+  "local_ip": "192.168.100.177", "last_ip": "192.168.100.177",
+  "agent_version": "1.0.0", "agent_outdated": false, "poll_seconds": null, "effective_poll_seconds": 60,
+  "status": {
+    "uptime": 93120, "temp": 88, "load": 2.31, "ram_total_kb": 1017000, "ram_free_kb": 286000,
+    "data_total_kb": 5120000, "data_free_kb": 2810000, "system_free_kb": 421000,
+    "app": "com.niklabs.pp", "screen": "on", "ip": "192.168.100.177", "network": "wifi",
+    "wifi_ssid": "Oficina", "wifi_rssi": -63, "wifi_speed": 65, "adb_port": 5555
+  },
+  "device_id": 12, "device": {"id": 12, "name": null, "user_id": 5, "username": "juan", "full_name": "Juan Pérez"},
+  "pending_commands": 0, "first_seen_at": 1765400000, "last_seen_at": 1765400000, "inventory_at": 1765400000,
+  "created_at": 1765400000
+}
+```
+- `online`: reportó en los últimos `max(3 × intervalo, 180)` segundos. `live`: alguien tiene abierta su ficha (consulta cada 5 s).
+- `device`: equipo de *Dispositivos* que corresponde a este TV box (por el `X-Device-Id` de la app propia que el agente lee
+  del equipo), con el cliente asignado.
+- `agent_outdated`: su agente es más viejo que el que trae este portal.
+
+Endpoints:
+- `GET /decos?search=&status=online|offline|hot` → `{"data":[Equipo],"summary":{"total","online","hot","outdated","pending"},"agent_version"}`
+  (`hot`: en línea y a 80 °C o más)
+- `GET /decos/{id}?live=1` → Equipo + `"inventory": {"props":{…},"packages":[{"package","version","code"}]}` + `"commands": [Orden]`
+  (las 50 últimas). Con `live=1` el equipo consulta cada 5 s durante 5 minutos.
+- `PUT /decos/{id}` `{"name?","notes?","enabled?","poll_seconds?": 10-3600 | null}` (bloqueado: el portal rechaza sus reportes con 403)
+- `DELETE /decos/{id}` (borra también sus órdenes; si el agente sigue instalado se registra de nuevo)
+- `GET /decos/setup` → `{"agent_url","agent_url_custom","enroll_token","poll_seconds","agent_version","conf","keys":[…]}`
+  (la primera vez crea la clave de registro; `conf` es el texto de `agente.conf`)
+- `PUT /decos/setup` `{"agent_url?": "http://ip:puerto" | "", "poll_seconds?"}` · `POST /decos/setup/rotate` (clave de registro nueva;
+  los equipos ya registrados siguen funcionando)
+- `GET /decos/setup/files/{iptv-agente.sh|iptv-agente.rc|instalar-agente.sh|README.md}` → descarga para instalar el agente a mano
+- `GET /decos/files` · `POST /decos/files/upload?name=archivo.apk` (cuerpo binario, máx. 512 MB; si es APK lee paquete y versión)
+  · `GET /decos/files/{id}/download` · `DELETE /decos/files/{id}`
+  → Archivo `{"id","name","kind":"apk|file","package_name","version_name","version_code","size","md5","sha256","created_by","created_at","missing"}`
+- `POST /decos/commands` `{"agent_ids":[1,2],"type","params?":{…},"expires_hours?": 1-720 (72)}` → `{"batch","created","blocked","commands":[Orden]}`
+- `GET /decos/commands?agent_id=&batch=&status=&limit=` → `[Orden]` · `POST /decos/commands/{id}/cancel` (solo si sigue `pending`)
+
+Objeto **Orden**: `{"id","agent_id","agent_name","batch","type","label","params","status","exit_code","output","timeout_seconds","created_by","created_at","sent_at","finished_at","expires_at"}`.
+`status`: `pending` (en espera) → `sent` (el equipo la recogió) → `done` (código 0) | `failed`; o `cancelled` / `expired`
+(venció sin que el equipo la recogiera). Una orden `sent` sin resultado pasado su tiempo + 2 min queda `failed`.
+
+| `type` | `params` | Qué hace en el equipo |
+|---|---|---|
+| `refresh` | — | Resumen del equipo y pide el inventario de apps en el siguiente reporte |
+| `reboot` | — | Reinicia (el agente entrega el resultado antes de reiniciar) |
+| `open_app` · `stop_app` · `uninstall_app` | `package` | Abre (actividad de TV o normal), cierra (`am force-stop`) o desinstala |
+| `install_apk` | `file_id` (APK subido) | Baja el APK, comprueba el MD5 e instala con `pm install -r` |
+| `send_file` | `file_id`, `dest` (en `/data`, `/sdcard` o `/storage`) | Baja el archivo y comprueba el MD5 |
+| `key` | `key`: `home back up down left right ok enter vol_up vol_down mute menu play_pause channel_up channel_down` | `input keyevent` |
+| `update_agent` | — | Reemplaza el agente por el de este portal y lo reinicia |
+| `shell` | `command` (máx. 8000), `timeout_seconds?` (10-3600, 120) | Ejecuta como root; la salida vuelve recortada a 64 KB. Queda en el registro de actividad |
+
+Ajustes: `deco_agent_url` (vacío = `public_url`), `deco_poll_seconds` (60) y `deco_enroll_token` (nunca se muestra en `/settings`,
+que solo indica `deco_enroll_token_set`).
+
 ### Migración desde XtreamUI (solo admin)
 - `POST /xtream/test` `{"host","port","user","password?","database","save":true}`
   → `{"ok":true,"counts":{"users":0,"resellers":0,"bouquets":0,"categories":0,"live":0,"movie":0,"series":0,"episodes":0}}`
@@ -858,3 +924,36 @@ Reglas de migración: se conservan IDs, usuario, contraseña, vencimiento, conex
 notas y paquetes. `admin_enabled=0` → suspendido; `enabled=0` → deshabilitado. Con `overwrite:false`
 los registros existentes (mismo `xtream_id` o mismo `username`) se omiten; con `true` se actualizan.
 Las contraseñas de revendedores de XtreamUI están cifradas, así que se generan nuevas y se devuelven.
+
+---
+
+## 4. API de los TV box con agente (`/api/deco`)
+
+La usa `server/tvbox/iptv-agente.sh`. Responde en **todos** los puertos del portal (panel y clientes). Para que el equipo no
+necesite más que `sh` y `nc`, todo es HTTP/1.0 con `Content-Type: text/plain` y cuerpos de líneas `clave=valor`; la
+autenticación va en `Authorization: Bearer <token>`. El equipo es el que pregunta: el portal nunca se conecta a él.
+
+- `POST /api/deco/register` — `Bearer <clave de registro>`. Cuerpo: `uid` (8-64 caracteres `[a-z0-9_-]`, huella estable del
+  equipo), `version`, `brand`, `model`, `android`, `serial`, `mac`, `ip`. Respuesta `id=…`, `token=…`, `interval=60`.
+  Registrar otra vez el mismo `uid` (tras restablecer el equipo) devuelve el mismo token y conserva la ficha.
+  401 clave equivocada (20 intentos fallidos por IP cada 15 min), 403 equipo bloqueado.
+- `POST /api/deco/poll` — `Bearer <token del equipo>`. Cuerpo: estado (`uptime`, `temp`, `load`, `ram_total`, `ram_free`,
+  `data_total`, `data_free`, `system_free` en KB, `app`, `screen=on|off`, `network=wifi|ethernet`, `ip`, `wifi=ssid|rssi|Mbps`,
+  `adb_port`, `app_device_id`) y, opcionalmente, una línea `[inventory]` seguida de `brand=`, `model=`, `build=`, `abi=`,
+  `resolution=`… y una línea `package=paquete|versionName|versionCode` por app. Respuesta:
+  ```
+  interval=60
+  inventory=1            ← (si hace falta) mandar el inventario en el próximo reporte
+  command=17             ← solo si hay una orden pendiente; desde aquí la orden pasa a "sent"
+  type=install_apk
+  timeout=1200
+  --
+  …script sh que se ejecuta como root…
+  ```
+  401: token desconocido (el agente se registra de nuevo). 403: equipo bloqueado.
+- `POST /api/deco/result/{id}` — `Bearer <token>`, cabecera `X-Exit-Code`, cuerpo = salida de la orden (máx. 1 MB; se guarda
+  recortada a 64 KB). Un resultado de una orden ya cancelada o vencida se ignora.
+- `GET /api/deco/files/{id}` — `Bearer <token>`. El archivo, con la cabecera `X-MD5` para comprobarlo.
+- `GET /api/deco/agent.sh` — `Bearer <token del equipo o clave de registro>`. La versión del agente de este portal.
+
+Los scripts reciben en el entorno `AGENTE` (ruta del agente) para usar `sh "$AGENTE" bajar ID MD5 DESTINO`.

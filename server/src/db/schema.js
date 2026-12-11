@@ -678,6 +678,79 @@ const migrations = {
       });
     },
   },
+
+  '015_deco_control': {
+    // Control remoto de los TV box de la empresa que tienen el agente (server/tvbox/iptv-agente.sh, con root).
+    // El equipo consulta al portal cada cierto tiempo: reporta su estado y recoge las órdenes pendientes.
+    async up(knex) {
+      await knex.schema.createTable('deco_agents', (t) => {
+        t.increments('id');
+        t.string('uid', 64).notNullable().unique(); // huella del equipo (serie + MAC): estable aunque se restablezca
+        t.string('token', 64).notNullable().unique(); // secreto propio de cada equipo
+        t.string('name', 255);
+        t.text('notes');
+        t.boolean('enabled').notNullable().defaultTo(true);
+        // Equipo del inventario (Dispositivos) que corresponde a este TV box, por el X-Device-Id de la app propia.
+        t.integer('device_id').unsigned().nullable().references('devices.id').onDelete('SET NULL').index();
+        t.string('app_device_id', 64).index();
+        t.string('brand', 100);
+        t.string('model', 255);
+        t.string('android', 32);
+        t.string('serial', 100);
+        t.string('mac', 32).index();
+        t.string('local_ip', 64);
+        t.string('last_ip', 64);
+        t.string('agent_version', 32);
+        t.integer('poll_seconds').nullable(); // vacío = el del ajuste general
+        t.bigInteger('live_until').nullable(); // consultas seguidas mientras alguien lo está mirando en el panel
+        t.text('status'); // JSON: último estado reportado
+        t.text('inventory'); // JSON: apps y datos del sistema (se envían de vez en cuando)
+        t.bigInteger('inventory_at').nullable();
+        t.bigInteger('first_seen_at').nullable();
+        t.bigInteger('last_seen_at').nullable().index();
+        t.bigInteger('created_at').notNullable();
+        t.bigInteger('updated_at').notNullable();
+      });
+
+      await knex.schema.createTable('deco_files', (t) => {
+        t.increments('id');
+        t.string('name', 255).notNullable(); // nombre original del archivo
+        t.string('kind', 16).notNullable().defaultTo('file'); // apk | file
+        t.string('package_name', 128);
+        t.string('version_name', 64);
+        t.integer('version_code');
+        t.bigInteger('size').notNullable().defaultTo(0);
+        t.string('md5', 32).notNullable();
+        t.string('sha256', 64);
+        t.string('created_by', 64);
+        t.bigInteger('created_at').notNullable();
+      });
+
+      await knex.schema.createTable('deco_commands', (t) => {
+        t.increments('id');
+        t.integer('agent_id').unsigned().notNullable().references('deco_agents.id').onDelete('CASCADE').index();
+        t.string('batch', 32).index(); // órdenes enviadas juntas a varios equipos
+        t.string('type', 32).notNullable();
+        t.string('label', 255);
+        t.text('params'); // JSON
+        t.text('script'); // lo que ejecuta el equipo (sh)
+        t.integer('timeout_seconds').notNullable().defaultTo(120);
+        t.string('status', 16).notNullable().defaultTo('pending').index(); // pending | sent | done | failed | cancelled | expired
+        t.integer('exit_code').nullable();
+        t.text('output');
+        t.string('created_by', 64);
+        t.bigInteger('created_at').notNullable();
+        t.bigInteger('sent_at').nullable();
+        t.bigInteger('finished_at').nullable();
+        t.bigInteger('expires_at').nullable();
+      });
+    },
+    async down(knex) {
+      await knex.schema.dropTableIfExists('deco_commands');
+      await knex.schema.dropTableIfExists('deco_files');
+      await knex.schema.dropTableIfExists('deco_agents');
+    },
+  },
 };
 
 export const migrationSource = {

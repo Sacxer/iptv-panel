@@ -30,6 +30,10 @@ Terminología: **Clientes** son las líneas que usan el servicio (usuario/contra
   celular, tablet, PC, decodificador), marca, modelo, app e IP; inventario de TV Box de la empresa (en bodega,
   asignado, en revisión, retirado) y asignación a clientes. Alertas automáticas: equipo sin conexión en 30 días,
   TV Box nuevo detectado y equipo de la empresa usado con la cuenta de otro cliente.
+- **Control remoto de TV box** (*Dispositivos → Control remoto*): con el agente de [`server/tvbox/`](server/tvbox/) en los
+  TV box de la empresa con root se ve su estado en vivo (temperatura, memoria, espacio, Wi-Fi, app en pantalla, apps
+  instaladas) y se les envían órdenes a uno o a varios: reiniciar, instalar un APK, abrir o cerrar apps, teclas del control,
+  comandos y actualizar el agente. El equipo pregunta al portal: no hay que abrir puertos en él.
 - **Canales, películas, series y episodios**, categorías y **paquetes** (bouquets). Importación de listas M3U
   por URL, texto o archivo. Revisión periódica de las fuentes para saber qué está en línea y qué está caído.
 - **Mensajes** a todos, a un usuario o a un paquete, con control de leídos.

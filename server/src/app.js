@@ -5,6 +5,7 @@ import express from 'express';
 import { config } from './config.js';
 import adminRoutes from './routes/admin/index.js';
 import clientRoutes from './routes/client.js';
+import decoRoutes from './routes/deco.js';
 import legalRoutes from './routes/legal.js';
 import nodeRoutes from './routes/node.js';
 import xtreamRoutes from './routes/xtream.js';
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/client', clientRoutes);
   app.use('/api/node', nodeRoutes);
+  app.use('/api/deco', decoRoutes); // TV box con agente (control remoto)
   // Webhook para que la plataforma de facturación avise de cortes y pagos al instante.
   app.post('/api/integrations/billing/webhook/:token', async (req, res) => {
     res.json(await handleWebhook(req.params.token, req.body));

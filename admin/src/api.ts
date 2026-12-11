@@ -114,6 +114,14 @@ import type {
   XtreamOptions,
   XtreamTestInput,
   XtreamTestResult,
+  DecoAgentDetail,
+  DecoAgentInput,
+  DecoCommand,
+  DecoCommandInput,
+  DecoCommandsResult,
+  DecoFile,
+  DecoListResponse,
+  DecoSetup,
 } from './types';
 
 const BASE = '/api/admin';
@@ -234,6 +242,11 @@ export function uploadBackupFile(file: File, onProgress: (fraction: number) => v
 /** Sube un APK como cuerpo binario, informando el progreso (0-1). */
 export function uploadAppApk(file: File, onProgress: (fraction: number) => void): { promise: Promise<AppUploadResult>; abort: () => void } {
   return uploadRawFile<AppUploadResult>(`/app-releases/upload?name=${encodeURIComponent(file.name)}`, file, onProgress);
+}
+
+/** Sube un archivo para los TV box con agente (APK u otro), informando el progreso (0-1). */
+export function uploadDecoFile(file: File, onProgress: (fraction: number) => void): { promise: Promise<DecoFile>; abort: () => void } {
+  return uploadRawFile<DecoFile>(`/decos/files/upload?name=${encodeURIComponent(file.name)}`, file, onProgress);
 }
 
 /** Descarga un archivo protegido con la sesión y lo guarda con el nombre indicado. */
@@ -464,6 +477,26 @@ export const api = {
     }) => get<Paginated<DeviceAlert>>('/devices/alerts', { ...params }),
     resolveAlert: (id: number, resolution: string) =>
       post<DeviceAlert | OkResponse>(`/devices/alerts/${id}/resolve`, { resolution }),
+  },
+
+  decos: {
+    list: (params: { search?: string; status?: string } = {}) => get<DecoListResponse>('/decos', { ...params }),
+    /** `live`: la ficha está abierta y el equipo consulta cada pocos segundos. */
+    get: (id: number, live = false) => get<DecoAgentDetail>(`/decos/${id}`, { live: live ? 1 : undefined }),
+    update: (id: number, input: DecoAgentInput) => put<DecoAgentDetail>(`/decos/${id}`, input),
+    remove: (id: number) => del(`/decos/${id}`),
+    setup: () => get<DecoSetup>('/decos/setup'),
+    updateSetup: (input: { agent_url?: string; poll_seconds?: number }) => put<DecoSetup>('/decos/setup', input),
+    rotateToken: () => post<DecoSetup>('/decos/setup/rotate'),
+    /** URL (con sesión) de un archivo para instalar el agente; se usa con downloadWithToken. */
+    setupFileUrl: (name: string) => `${BASE}/decos/setup/files/${encodeURIComponent(name)}`,
+    files: () => get<DecoFile[]>('/decos/files'),
+    removeFile: (id: number) => del(`/decos/files/${id}`),
+    fileUrl: (id: number) => `${BASE}/decos/files/${id}/download`,
+    commands: (params: { agent_id?: number; batch?: string; status?: string; limit?: number }) =>
+      get<DecoCommand[]>('/decos/commands', { ...params }),
+    send: (input: DecoCommandInput) => post<DecoCommandsResult>('/decos/commands', input),
+    cancel: (id: number) => post<DecoCommand>(`/decos/commands/${id}/cancel`),
   },
 
   epg: {

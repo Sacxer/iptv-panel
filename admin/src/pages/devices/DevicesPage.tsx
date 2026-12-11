@@ -11,17 +11,19 @@ import { PageHeader, Spinner, StatCard, Tabs } from '../../components/ui';
 import type { Device } from '../../types';
 import { formatDateTime, formatNumber, timeAgo } from '../../utils/format';
 import { AlertsTab } from './AlertsTab';
+import { DecosTab } from './DecosTab';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from './DeviceModals';
 import { DevicesTab, EMPTY_FILTERS, type DeviceFilters } from './DevicesTab';
 import { DuplicatesModal } from './DuplicatesModal';
 
-type TabKey = 'dispositivos' | 'alertas';
+type TabKey = 'dispositivos' | 'alertas' | 'control';
 
 export function DevicesPage() {
   const { isAdmin } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = params.get('tab') === 'alertas' ? 'alertas' : 'dispositivos';
+  const tabParam = params.get('tab');
+  const tab: TabKey = tabParam === 'alertas' ? 'alertas' : tabParam === 'control' && isAdmin ? 'control' : 'dispositivos';
   const urlUserId = Number(params.get('user_id')) || null;
 
   const [filters, setFiltersState] = useState<DeviceFilters>(() => ({
@@ -76,8 +78,8 @@ export function DevicesPage() {
       if (userId === null) p.delete('user_id');
       else p.set('user_id', String(userId));
       p.delete('online');
-      if (nextTab === 'alertas') p.set('tab', 'alertas');
-      else p.delete('tab');
+      if (nextTab === 'dispositivos') p.delete('tab');
+      else p.set('tab', nextTab);
       if (p.toString() !== params.toString()) setParams(p, { replace: true });
     },
     [params, setParams],
@@ -198,10 +200,14 @@ export function DevicesPage() {
               </>
             ),
           },
+          // Control remoto de los TV box con agente (solo administradores).
+          ...(isAdmin ? [{ value: 'control' as const, label: 'Control remoto' }] : []),
         ]}
       />
       <div className="mt">
-        {tab === 'dispositivos' ? (
+        {tab === 'control' ? (
+          <DecosTab refreshKey={refreshKey} />
+        ) : tab === 'dispositivos' ? (
           <DevicesTab
             filters={filters}
             setFilters={setFilters}

@@ -8,6 +8,7 @@ import {
 } from '../../services/xtreamMigrator.js';
 import communications from './communications.js';
 import content from './content.js';
+import decos from './decos.js';
 import devices from './devices.js';
 import integrations from './integrations.js';
 import astra from './astra.js';
@@ -29,6 +30,7 @@ router.use(requireAdmin);
 router.use('/users', users);
 router.use(systemRouter);
 router.use(devices);
+router.use(decos);
 router.use('/integrations', integrations);
 router.use(reminders);
 router.use(servers);

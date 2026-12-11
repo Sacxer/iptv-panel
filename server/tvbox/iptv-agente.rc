@@ -1,0 +1,11 @@
+# Agente de control remoto del Portal IPTV (ver README.md).
+# Va en /system/etc/init/iptv-agente.rc; Android lo lee al arrancar.
+# seclabel u:r:su:s0 sirve en equipos de fábrica con root (userdebug/eng, SELinux permisivo).
+service iptv_agente /system/bin/sh /system/iptv-agente/iptv-agente.sh
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start iptv_agente

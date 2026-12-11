@@ -30,6 +30,10 @@ export const DEFAULT_SETTINGS = {
   tvbox_default_ownership: 'company', // company | client | unknown
   device_alert_new_tvbox: true,
   device_inactive_message_client: false,
+  // Control remoto de TV box (agente con root en los equipos de la empresa; ver server/tvbox/)
+  deco_enroll_token: '', // clave con la que se registra un TV box nuevo (se crea sola la primera vez)
+  deco_agent_url: '', // dirección del portal para los TV box; vacío = la URL para clientes
+  deco_poll_seconds: 60, // cada cuánto consulta cada equipo
   // Revisión de canales y películas
   stream_check_enabled: true,
   stream_check_interval_minutes: 30,
@@ -176,8 +180,10 @@ export async function saveSettings(patch) {
 export function publicSettings(s) {
   const { password, ...xdb } = s.xtream_db;
   const { api_key: apiKey, ...billing } = s.billing_integration;
+  const { deco_enroll_token: decoToken, ...rest } = s;
   return {
-    ...s,
+    ...rest,
+    deco_enroll_token_set: Boolean(decoToken),
     backup: publicBackupSettings(s.backup),
     xtream_db: { ...xdb, password_set: Boolean(password) },
     billing_integration: {

@@ -1082,3 +1082,37 @@ button.summary-value { border: 0; background: transparent; padding: 0; cursor: p
 .portal-id { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--border); min-width: 0; }
 .portal-id .row-inline { min-width: 0; max-width: 100%; }
 .ports-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+
+/* ---------- Control remoto de TV box ---------- */
+.deco-hero-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); color: var(--primary); }
+.deco-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.deco-main { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 20px; align-items: start; }
+.deco-remote { display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.deco-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(5, 38px);
+  gap: 6px;
+  grid-template-areas:
+    ". up ."
+    "left ok right"
+    ". down ."
+    "back . home"
+    "vdown mute vup";
+}
+.deco-pad .btn { width: 44px; height: 38px; padding: 0; justify-content: center; }
+.deco-pad-up { grid-area: up; } .deco-pad-down { grid-area: down; } .deco-pad-left { grid-area: left; } .deco-pad-right { grid-area: right; }
+.deco-pad-ok { grid-area: ok; } .deco-pad-back { grid-area: back; } .deco-pad-home { grid-area: home; }
+.deco-pad-vdown { grid-area: vdown; } .deco-pad-vup { grid-area: vup; } .deco-pad-mute { grid-area: mute; }
+.deco-apps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; }
+.deco-apps li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); min-width: 0; }
+.deco-apps .mono-soft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deco-cmds { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.deco-cmd { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.deco-cmd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.deco-cmd-label { min-width: 0; overflow-wrap: anywhere; }
+.deco-output { white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; margin: 0; }
+.deco-downloads { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+@media (max-width: 720px) {
+  .deco-main { grid-template-columns: minmax(0, 1fr); }
+}

@@ -50,6 +50,8 @@ export const config = {
   },
   backupDir: process.env.BACKUP_DIR || path.join(ROOT_DIR, 'data', 'backups'),
   appReleasesDir: process.env.APP_RELEASES_DIR || path.join(ROOT_DIR, 'data', 'app-releases'),
+  // Archivos (APK y otros) que se envían a los TV box con agente.
+  decoFilesDir: process.env.DECO_FILES_DIR || path.join(ROOT_DIR, 'data', 'deco-files'),
   google: {
     // Sobrescribibles solo para pruebas con un Google simulado.
     oauthUrl: (process.env.GOOGLE_OAUTH_URL || 'https://oauth2.googleapis.com').replace(/\/+$/, ''),

@@ -5,6 +5,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## Sin publicar
+- Control remoto de TV box (*Dispositivos → Control remoto*, solo administradores): agente para equipos con root
+  (`server/tvbox/`) que reporta estado e inventario y recibe órdenes (reiniciar, instalar APK, abrir/cerrar apps, teclas,
+  comandos, actualizar el agente), a uno o a varios a la vez. Archivos para enviar, clave de registro y `agente.conf` desde el
+  panel. Tablas nuevas `deco_agents`, `deco_commands` y `deco_files` (migración `015_deco_control`).
+
 ## 1.1.0 · 2026-09-17
 - Qué ve cada cliente: en la ficha y en el cambio masivo se marcan Canales en vivo, Películas y Series. Sin marcar es automático (según sus paquetes). Lo que no se marca no aparece en las apps, sale vacío en apps de terceros y no está en la lista M3U.
 - Clientes solo con canales: la app (versión 1.0.3 en adelante) abre directo en el último canal que vieron.
