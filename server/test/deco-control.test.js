@@ -233,6 +233,13 @@ describe('control remoto de TV box', () => {
     assert.equal(dl.headers.get('x-md5'), md5);
     assert.equal(crypto.createHash('md5').update(dl.buf).digest('hex'), md5);
 
+    // Un equipo solo baja los archivos de sus propias órdenes
+    assert.equal((await agentReq('GET', `/api/deco/files/${other.data.id}`, undefined, tvToken)).status, 404, 'archivo de otra orden: no');
+    const otro = await agentReq('POST', '/api/deco/register', REPORT.replace('uid=abcdef0123456789', 'uid=otroequipo1234'), enroll);
+    assert.equal(otro.status, 200, otro.text);
+    const otroToken = meta(otro.text).token;
+    assert.equal((await agentReq('GET', `/api/deco/files/${up.data.id}`, undefined, otroToken)).status, 404, 'el APK pedido por otro equipo: no');
+
     const agentSh = await agentReq('GET', '/api/deco/agent.sh', undefined, tvToken);
     assert.equal(agentSh.status, 200);
     assert.match(agentSh.text, /^IPTV_AGENTE_VERSION=/m);

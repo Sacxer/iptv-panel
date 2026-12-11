@@ -407,10 +407,20 @@ export async function deleteFile(id, admin) {
   return { ok: true };
 }
 
-/** Archivo para descargar desde el equipo (o el panel). */
-export async function fileForDownload(id) {
-  const file = await db('deco_files').where({ id: int(id, 0) }).first();
+/**
+ * Archivo para descargar desde el equipo (o el panel).
+ * Con `agent` solo se entrega si alguna orden suya lo usa: un equipo no descarga los archivos de otros.
+ */
+export async function fileForDownload(id, agent = null) {
+  const fileId = int(id, 0);
+  const file = await db('deco_files').where({ id: fileId }).first();
   if (!file) throw new HttpError(404, 'Archivo no encontrado');
+  if (agent) {
+    const active = await db('deco_commands').where('agent_id', agent.id)
+      .whereIn('status', ['pending', 'sent']).select('params');
+    const suyo = active.some((c) => int((parseJson(c.params, {}) || {}).file_id, 0) === fileId);
+    if (!suyo) throw new HttpError(404, 'Archivo no encontrado');
+  }
   const p = decoFilePath(file);
   if (!fs.existsSync(p)) throw new HttpError(404, 'El archivo ya no está en el servidor');
   return { file, path: p };

@@ -45,8 +45,8 @@ router.post('/result/:id', async (req, res) => {
 
 /** Archivo para una orden (APK u otro). La cabecera X-MD5 permite comprobarlo en el equipo. */
 router.get('/files/:id', async (req, res) => {
-  await authAgent(req);
-  const { file, path } = await fileForDownload(req.params.id);
+  const agent = await authAgent(req);
+  const { file, path } = await fileForDownload(req.params.id, agent);
   res.set('X-MD5', file.md5);
   res.sendFile(path, { headers: { 'Content-Type': 'application/octet-stream' } });
 });
