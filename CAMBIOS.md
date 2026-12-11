@@ -5,6 +5,10 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.2.3 · 2026-12-11
+- Ubuntu 20.04: al compilar la base hay que quitar antes el binario precompilado, porque el módulo lo prefiere
+  aunque no sirva en ese sistema. Con esto la instalación termina.
+
 ## 1.2.2 · 2026-12-11
 - La comprobación anterior no detectaba el problema de la base en Ubuntu 20.04 (el módulo carga su parte
   nativa recién al abrir una base), así que la instalación seguía deteniéndose. Ahora sí se detecta y se compila.
