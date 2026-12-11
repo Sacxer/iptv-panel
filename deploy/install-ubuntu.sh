@@ -257,14 +257,14 @@ SQLITE_OK="const D = require('better-sqlite3'); new D(':memory:').close();"
 if ! node -e "$SQLITE_OK" >/dev/null 2>&1; then
   step "Compilando la base de datos para este sistema (tarda un par de minutos)"
   # El módulo usa el binario de prebuilds/ aunque no sirva aquí: se quita para que use el que se compile.
+  # `npm rebuild` no sirve: el paquete no trae guion de instalación y node-gyp solo está en sus dependencias
+  # de desarrollo, así que se llama con npx (las fuentes de SQLite ya vienen en deps/).
   rm -rf "$APP_DIR/server/node_modules/better-sqlite3/prebuilds"
-  npm rebuild better-sqlite3 --build-from-source --no-audit --no-fund || true
-  if ! node -e "$SQLITE_OK" >/dev/null 2>&1; then
-    (cd "$APP_DIR/server/node_modules/better-sqlite3" && npm run build-release) || true
-  fi
+  (cd "$APP_DIR/server/node_modules/better-sqlite3" && npx --yes node-gyp rebuild --release --force_build=1) || true
   node -e "$SQLITE_OK" >/dev/null 2>&1 || {
-    echo "No se pudo compilar better-sqlite3 en este servidor. Revisa que estén build-essential y python3:"
-    echo "  sudo apt-get install -y build-essential python3 && cd $APP_DIR/server && sudo npm rebuild better-sqlite3 --build-from-source"
+    echo "No se pudo compilar better-sqlite3 en este servidor. Inténtalo a mano y mira el error:"
+    echo "  sudo apt-get install -y build-essential python3"
+    echo "  cd $APP_DIR/server/node_modules/better-sqlite3 && sudo npx --yes node-gyp rebuild --release --force_build=1"
     exit 1
   }
 fi
