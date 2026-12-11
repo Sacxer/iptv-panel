@@ -5,6 +5,10 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.2.5 · 2026-12-11
+- Ubuntu 20.04: la base se compila con g++-10, que el instalador instala si hace falta (el compilador que trae
+  el sistema no entiende C++20).
+
 ## 1.2.4 · 2026-12-11
 - Ubuntu 20.04: la base se compila llamando a node-gyp (npm rebuild no compilaba ese paquete). Con esto la
   instalación termina en servidores con glibc 2.31.

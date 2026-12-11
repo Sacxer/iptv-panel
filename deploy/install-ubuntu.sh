@@ -260,11 +260,19 @@ if ! node -e "$SQLITE_OK" >/dev/null 2>&1; then
   # `npm rebuild` no sirve: el paquete no trae guion de instalación y node-gyp solo está en sus dependencias
   # de desarrollo, así que se llama con npx (las fuentes de SQLite ya vienen en deps/).
   rm -rf "$APP_DIR/server/node_modules/better-sqlite3/prebuilds"
-  (cd "$APP_DIR/server/node_modules/better-sqlite3" && npx --yes node-gyp rebuild --release --force_build=1) || true
+  # Necesita C++20: el g++ 9 de Ubuntu 20.04 no lo entiende, así que se instala g++-10 y se compila con él.
+  SQL_CC=gcc
+  SQL_CXX=g++
+  if ! echo 'int main(){}' | g++ -std=c++20 -x c++ - -o /dev/null 2>/dev/null; then
+    apt-get install -y -q gcc-10 g++-10 >/dev/null 2>&1 || true
+    if command -v g++-10 >/dev/null; then SQL_CC=gcc-10; SQL_CXX=g++-10; fi
+  fi
+  (cd "$APP_DIR/server/node_modules/better-sqlite3" \
+    && CC="$SQL_CC" CXX="$SQL_CXX" npx --yes node-gyp rebuild --release --force_build=1) || true
   node -e "$SQLITE_OK" >/dev/null 2>&1 || {
     echo "No se pudo compilar better-sqlite3 en este servidor. Inténtalo a mano y mira el error:"
-    echo "  sudo apt-get install -y build-essential python3"
-    echo "  cd $APP_DIR/server/node_modules/better-sqlite3 && sudo npx --yes node-gyp rebuild --release --force_build=1"
+    echo "  sudo apt-get install -y build-essential python3 g++-10"
+    echo "  cd $APP_DIR/server/node_modules/better-sqlite3 && sudo CC=gcc-10 CXX=g++-10 npx --yes node-gyp rebuild --release --force_build=1"
     exit 1
   }
 fi
