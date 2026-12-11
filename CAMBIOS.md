@@ -5,6 +5,10 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.2.1 · 2026-12-11
+- Instalación en Ubuntu 20.04: la base de datos se compila en el servidor cuando el binario que trae npm no
+  sirve para ese sistema (antes la instalación se detenía con un error de GLIBC).
+
 ## 1.2.0 · 2026-12-11
 - Control remoto de TV box (*Dispositivos → Control remoto*, solo administradores): agente para equipos con root
   (`server/tvbox/`) que reporta estado e inventario y recibe órdenes (reiniciar, instalar APK, abrir/cerrar apps, teclas,

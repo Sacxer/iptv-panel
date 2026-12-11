@@ -251,6 +251,16 @@ step "Compilando el panel"
 cd "$APP_DIR/admin" && npm ci --no-audit --no-fund && npm run build && rm -rf node_modules
 step "Dependencias del servidor"
 cd "$APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund
+# El binario que trae better-sqlite3 pide una glibc nueva: en Ubuntu 20.04 (glibc 2.31) hay que compilarlo aquí.
+if ! node -e "require('better-sqlite3')" >/dev/null 2>&1; then
+  step "Compilando la base de datos para este sistema (tarda un par de minutos)"
+  npm rebuild better-sqlite3 --build-from-source --no-audit --no-fund
+  node -e "require('better-sqlite3')" >/dev/null 2>&1 || {
+    echo "No se pudo compilar better-sqlite3 en este servidor. Revisa que estén build-essential y python3:"
+    echo "  sudo apt-get install -y build-essential python3 && cd $APP_DIR/server && sudo npm rebuild better-sqlite3 --build-from-source"
+    exit 1
+  }
+fi
 
 MAIN_IP="$(detect_main_ip || true)"
 HOST_SHOW="${MAIN_IP:-IP-DEL-SERVIDOR}"

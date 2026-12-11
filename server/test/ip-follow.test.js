@@ -103,6 +103,9 @@ describe('la URL sigue a la IP de su interfaz', () => {
     assert.match(installer, /Wants=network-online\.target/);
     assert.match(installer, /StartLimitIntervalSec=0/);
     assert.match(installer, /Restart=always/);
+    // Ubuntu 20.04 (glibc 2.31): el binario que trae better-sqlite3 no carga y hay que compilarlo en el servidor
+    assert.match(installer, /npm rebuild better-sqlite3 --build-from-source/);
+    assert.match(installer, /build-essential python3/, 'con las herramientas para compilarlo');
     const node = (await ctx.api('POST', '/api/admin/servers', { name: 'zz-nodo-arranque' })).data;
     const script = await ctx.api('GET', `/api/node/install.sh?token=${node.token}`, undefined, { auth: false, raw: true });
     assert.equal(script.status, 200);
