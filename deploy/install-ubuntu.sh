@@ -252,10 +252,12 @@ cd "$APP_DIR/admin" && npm ci --no-audit --no-fund && npm run build && rm -rf no
 step "Dependencias del servidor"
 cd "$APP_DIR/server" && npm ci --omit=dev --no-audit --no-fund
 # El binario que trae better-sqlite3 pide una glibc nueva: en Ubuntu 20.04 (glibc 2.31) hay que compilarlo aquí.
-if ! node -e "require('better-sqlite3')" >/dev/null 2>&1; then
+# Hay que abrir una base: al importarlo todavía no carga la parte nativa y el fallo pasaría desapercibido.
+SQLITE_OK="const D = require('better-sqlite3'); new D(':memory:').close();"
+if ! node -e "$SQLITE_OK" >/dev/null 2>&1; then
   step "Compilando la base de datos para este sistema (tarda un par de minutos)"
   npm rebuild better-sqlite3 --build-from-source --no-audit --no-fund
-  node -e "require('better-sqlite3')" >/dev/null 2>&1 || {
+  node -e "$SQLITE_OK" >/dev/null 2>&1 || {
     echo "No se pudo compilar better-sqlite3 en este servidor. Revisa que estén build-essential y python3:"
     echo "  sudo apt-get install -y build-essential python3 && cd $APP_DIR/server && sudo npm rebuild better-sqlite3 --build-from-source"
     exit 1

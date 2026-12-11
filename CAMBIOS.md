@@ -5,6 +5,10 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.2.2 · 2026-12-11
+- La comprobación anterior no detectaba el problema de la base en Ubuntu 20.04 (el módulo carga su parte
+  nativa recién al abrir una base), así que la instalación seguía deteniéndose. Ahora sí se detecta y se compila.
+
 ## 1.2.1 · 2026-12-11
 - Instalación en Ubuntu 20.04: la base de datos se compila en el servidor cuando el binario que trae npm no
   sirve para ese sistema (antes la instalación se detenía con un error de GLIBC).
