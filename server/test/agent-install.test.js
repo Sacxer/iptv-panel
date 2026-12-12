@@ -104,6 +104,32 @@ describe('instalar el agente desde la app', () => {
     assert.equal((await info()).agent_install, null, 'ya no se entrega');
   });
 
+  test('con la app anterior a la 1.0.5 no se deja pedir, y una tarea pendiente espera', async () => {
+    const { appAlMenos } = await import('../src/services/agentInstall.js');
+    assert.equal(appAlMenos('1.0.4'), false);
+    assert.equal(appAlMenos('1.0.5'), true);
+    assert.equal(appAlMenos('1.1.0'), true);
+    assert.equal(appAlMenos(''), null, 'si no se sabe la versión, se deja intentar');
+
+    // Un equipo con la app vieja.
+    const viejas = { ...appHeaders, 'X-Device-Id': 'zz-prueba-app-vieja', 'X-App-Version': '1.0.3' };
+    await ctx.api('GET', `/api/client/info?username=${cliente.username}&password=${cliente.password}`, undefined, { auth: false, headers: viejas });
+    const lista = await ctx.api('GET', '/api/admin/devices?search=Sinergy');
+    const viejo = lista.data.data.find((d) => d.device_id === 'zz-prueba-app-vieja');
+    assert.ok(viejo, 'el equipo con la app vieja quedó registrado');
+
+    const r = await ctx.api('POST', `/api/admin/devices/${viejo.id}/agent-install`);
+    assert.equal(r.status, 400);
+    assert.match(r.data.error, /1\.0\.3.*1\.0\.5/s);
+
+    // Si quedó una tarea pendiente de antes, no se le entrega: espera a que actualicen la app.
+    await ctx.db('devices').where({ id: viejo.id }).update({ agent_install: 'pending' });
+    const info = await ctx.api('GET', `/api/client/info?username=${cliente.username}&password=${cliente.password}`, undefined, { auth: false, headers: viejas });
+    assert.equal(info.data.agent_install, null);
+    const estado = (await ctx.api('GET', `/api/admin/devices/${viejo.id}`)).data;
+    assert.equal(estado.agent_install, 'pending', 'la tarea sigue esperando');
+  });
+
   test('un revendedor no puede pedirlo', async () => {
     await ctx.api('POST', '/api/admin/admins', { username: 'zz-rev-agente', password: 'clave12345', role: 'reseller' });
     const login = await ctx.api('POST', '/api/admin/auth/login', { username: 'zz-rev-agente', password: 'clave12345' });

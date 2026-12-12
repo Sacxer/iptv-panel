@@ -5,6 +5,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.4.2 · 2026-12-12
+- El panel no deja pedir la instalación del agente en un equipo con una app anterior a la 1.0.5: avisa qué
+  versión tiene y que hay que actualizarla. Antes la tarea se entregaba, la app vieja no la entendía y el
+  equipo se quedaba en «instalando» para siempre. Si quedó alguna tarea así, ahora espera a que actualicen
+  la app en vez de darse por entregada.
+
 ## 1.4.1 · 2026-12-12
 - Instalar por red: ahora acepta la dirección con puerto (`190.40.1.2:15555`). Sirve para los TV box en casa
   del cliente: se reenvía en su router un puerto hacia el 5555 del equipo y el servidor le instala el agente
