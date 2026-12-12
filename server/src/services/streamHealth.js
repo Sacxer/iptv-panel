@@ -1,6 +1,7 @@
 // Revisión periódica de las fuentes de canales y películas (en línea / caídos).
 import { db } from '../db/index.js';
 import { getSettings } from '../lib/settings.js';
+import { analizarTs, resumirTs } from '../lib/tsinfo.js';
 import { idList, now, parseJson } from '../lib/util.js';
 
 const UA = 'VLC/3.0.20 LibVLC/3.0.20';
@@ -42,21 +43,32 @@ async function leerDurante(res, ms) {
   const inicio = Date.now();
   let bytes = 0;
   let primero = null;
+  const muestra = [];
+  let muestraBytes = 0;
   try {
     while (Date.now() - inicio < ms) {
       const { value, done } = await reader.read();
       if (done) break;
       if (value?.length) {
         if (primero === null) primero = Buffer.from(value.subarray(0, 512));
+        // Una muestra más larga para leer las tablas del canal (qué imagen y qué sonido trae).
+        if (muestraBytes < MUESTRA_MAX) {
+          const cacho = Buffer.from(value.subarray(0, MUESTRA_MAX - muestraBytes));
+          muestra.push(cacho);
+          muestraBytes += cacho.length;
+        }
         bytes += value.length;
       }
     }
   } catch { /* el origen cortó: nos quedamos con lo recibido */ }
   reader.cancel().catch(() => {});
-  return { bytes, primero, segundos: (Date.now() - inicio) / 1000 };
+  return { bytes, primero, segundos: (Date.now() - inicio) / 1000, muestra: Buffer.concat(muestra) };
 }
 
 const lineas = (texto) => texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+/** Cuánto se guarda de cada canal para leer sus tablas: con 256 KB sobra y no pesa. */
+const MUESTRA_MAX = 256 * 1024;
 
 /** De una lista HLS maestra saca la variante; de una normal, los trozos con su duración. */
 function leerHls(texto, base) {
@@ -76,7 +88,7 @@ function leerHls(texto, base) {
   return { trozos };
 }
 
-/** Mide la calidad de un canal HLS bajando trozos reales. Devuelve los Mbps o null. */
+/** Mide la calidad de un canal HLS bajando trozos reales. Devuelve los Mbps y una muestra del video. */
 async function medirHls(texto, url, headers, timeoutMs, measureMs) {
   let lista = leerHls(texto, url);
   let base = url;
@@ -86,20 +98,23 @@ async function medirHls(texto, url, headers, timeoutMs, measureMs) {
     if (!r.ok) return null;
     lista = leerHls(await r.text(), base);
   }
-  if (!lista.trozos?.length) return null;
+  if (!lista.trozos?.length) return { mbps: null, muestra: null };
   const inicio = Date.now();
   let bytes = 0;
   let segundosVideo = 0;
+  let muestra = null;
   for (const trozo of lista.trozos.slice(-3)) {
     if (Date.now() - inicio > measureMs) break;
     const r = await fetch(trozo.url, { headers, signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' })
       .catch(() => null);
     if (!r?.ok) continue;
-    bytes += (await r.arrayBuffer().catch(() => new ArrayBuffer(0))).byteLength;
+    const cuerpo = Buffer.from(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
+    bytes += cuerpo.length;
+    if (!muestra && cuerpo.length) muestra = cuerpo.subarray(0, MUESTRA_MAX);
     segundosVideo += trozo.segundos;
   }
-  if (!bytes || segundosVideo <= 0) return null;
-  return Number((bytes * 8 / 1e6 / segundosVideo).toFixed(2));
+  const mbps = bytes && segundosVideo > 0 ? Number((bytes * 8 / 1e6 / segundosVideo).toFixed(2)) : null;
+  return { mbps, muestra };
 }
 
 /**
@@ -123,19 +138,22 @@ export async function probeUrl(url, { timeoutMs = 8000, vod = false, measureMs =
     if (isPlaylist) {
       const texto = await res.text();
       if (!texto.includes('#EXTM3U')) return { ok: false, ms: Date.now() - started, error: 'Lista HLS inválida', mbps: null };
-      const mbps = measureMs > 0 && !vod
+      const medida = measureMs > 0 && !vod
         ? await medirHls(texto, res.url || url, headers, timeoutMs, measureMs).catch(() => null)
         : null;
-      return { ok: true, ms: Date.now() - started, error: null, mbps };
+      return {
+        ok: true, ms: Date.now() - started, error: null, mbps: medida?.mbps ?? null,
+        pistas: medida?.muestra ? resumirTs(analizarTs(medida.muestra)) : null,
+      };
     }
-    const { bytes, primero, segundos } = await leerDurante(res, measureMs > 0 && !vod ? measureMs : 1);
+    const { bytes, primero, segundos, muestra } = await leerDurante(res, measureMs > 0 && !vod ? measureMs : 1);
     if (!bytes || !primero) return { ok: false, ms: Date.now() - started, error: 'Respuesta vacía', mbps: null };
     if (type.includes('text/html')) {
       return { ok: false, ms: Date.now() - started, error: 'El origen devolvió una página web, no video', mbps: null };
     }
     // Un canal en vivo llega al ritmo del video, así que los bytes por segundo son su calidad real.
     const mbps = measureMs > 0 && !vod && segundos >= 1 ? Number((bytes * 8 / 1e6 / segundos).toFixed(2)) : null;
-    return { ok: true, ms: Date.now() - started, error: null, mbps };
+    return { ok: true, ms: Date.now() - started, error: null, mbps, pistas: muestra?.length ? resumirTs(analizarTs(muestra)) : null };
   } catch (err) {
     return { ok: false, ms: Date.now() - started, error: errorText(err), mbps: null };
   }
@@ -147,9 +165,9 @@ async function checkStream(stream, timeoutMs, measureMs) {
   let last = null;
   for (const url of urls) {
     last = await probeUrl(url, { timeoutMs, vod: stream.type !== 'live', measureMs });
-    if (last.ok) return { status: 'online', ms: last.ms, error: null, mbps: last.mbps };
+    if (last.ok) return { status: 'online', ms: last.ms, error: null, mbps: last.mbps, pistas: last.pistas ?? null };
   }
-  return { status: 'offline', ms: last.ms, error: last.error, mbps: null };
+  return { status: 'offline', ms: last.ms, error: last.error, mbps: null, pistas: null };
 }
 
 /** Ejecuta la revisión. Sin `ids`, revisa primero los que llevan más tiempo sin comprobarse. */
@@ -190,6 +208,12 @@ export async function runHealthCheck({ ids = null, types = ['live', 'movie'], li
           health_checked_at: t,
           health_ms: r.ms,
           ...(r.mbps !== undefined ? { health_mbps: r.mbps } : {}),
+          // Lo que trae el canal: solo se pisa lo guardado cuando esta revisión pudo mirarlo.
+          ...(r.pistas ? {
+            health_video: r.pistas.video,
+            health_audio: r.pistas.audio,
+            health_track_warning: r.pistas.aviso,
+          } : {}),
           health_error: r.error ? r.error.slice(0, 255) : null,
           health_fail_count: r.status === 'offline' ? Number(stream.health_fail_count || 0) + 1 : 0,
           ...(r.status === 'offline' && stream.health_status !== 'offline' ? { health_down_since: t } : {}),

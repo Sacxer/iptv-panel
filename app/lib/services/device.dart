@@ -25,6 +25,11 @@ class Device {
   static String os = '';
   static String deviceId = '';
 
+  /// MAC del equipo (AA:BB:CC:DD:EE:FF). Es lo único que no cambia cuando la ONU del cliente le da otra IP,
+  /// así que el portal la usa para reconocer el aparato. Queda vacía donde el sistema no la deja leer
+  /// (Android 10 y posteriores la esconden a las apps).
+  static String mac = '';
+
   /// Versión instalada (`versionName`), p. ej. `1.0.1`.
   static String appVersion = AppConfig.appVersion;
 
@@ -93,6 +98,36 @@ class Device {
     } catch (_) {
       if (isWindows) type = 'pc';
     }
+
+    mac = await _leerMac();
+  }
+
+  /// Lee la MAC de la tarjeta de red por la que el equipo está conectado. Primero el cable, luego el Wi-Fi,
+  /// y entre ellas la que esté levantada. Sin plugins: el sistema las publica en /sys/class/net.
+  static Future<String> _leerMac() async {
+    if (!isAndroid) return '';
+    final candidatas = <String>[];
+    for (final nombre in const ['eth0', 'eth1', 'wlan0', 'wlan1']) {
+      try {
+        final archivo = File('/sys/class/net/$nombre/address');
+        if (!archivo.existsSync()) continue;
+        final valor = (await archivo.readAsString()).trim().toUpperCase();
+        if (!_macValida(valor)) continue;
+        var levantada = false;
+        try {
+          levantada = File('/sys/class/net/$nombre/operstate').readAsStringSync().trim() == 'up';
+        } catch (_) {}
+        if (levantada) return valor;
+        candidatas.add(valor);
+      } catch (_) {}
+    }
+    return candidatas.isEmpty ? '' : candidatas.first;
+  }
+
+  /// Descarta las que no reconocen a nadie: la falsa de Android, la de ceros y la de difusión.
+  static bool _macValida(String v) {
+    if (!RegExp(r'^([0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(v)) return false;
+    return v != '00:00:00:00:00:00' && v != '02:00:00:00:00:00' && v != 'FF:FF:FF:FF:FF:FF';
   }
 
   static double _shortestSideDp() {
@@ -126,6 +161,7 @@ class Device {
         'User-Agent': userAgent,
         if (deviceId.isNotEmpty) 'X-Device-Id': deviceId,
         'X-Device-Type': type,
+        if (mac.isNotEmpty) 'X-Device-Mac': mac,
         if (brand.isNotEmpty) 'X-Device-Brand': _ascii(brand),
         if (model.isNotEmpty) 'X-Device-Model': _ascii(model),
         'X-App-Name': AppConfig.appName,

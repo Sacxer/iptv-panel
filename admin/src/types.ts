@@ -233,6 +233,10 @@ export interface Stream {
   health_ms?: number | null;
   /** Calidad medida en la última revisión (Mbps que entrega el origen). */
   health_mbps?: number | null;
+  /** Qué trae el canal, según la última revisión: compresión de la imagen y del sonido. */
+  health_video?: string | null;
+  health_audio?: string | null;
+  health_track_warning?: 'sin_video' | 'sin_audio' | 'audio_sin_datos' | 'no_tablas' | null;
   health_error?: string | null;
   health_down_since?: number | null;
   delivery_mode?: DeliveryMode;
@@ -1206,7 +1210,7 @@ export interface DeviceIdsResult {
   truncated: boolean;
 }
 
-export type DeviceDuplicateReason = 'same_signature' | 'same_session' | 'mixed';
+export type DeviceDuplicateReason = 'same_mac' | 'same_signature' | 'same_session' | 'mixed';
 
 export interface DeviceDuplicateGroup {
   key: string;

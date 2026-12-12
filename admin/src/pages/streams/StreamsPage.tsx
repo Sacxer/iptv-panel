@@ -646,6 +646,11 @@ function HealthCell({ stream, checking }: { stream: Stream; checking: boolean })
     );
   }
   const status = stream.health_status ?? 'unknown';
+  const pistas = [stream.health_video, stream.health_audio].filter(Boolean).join(' + ');
+  const avisoPista = stream.health_track_warning;
+  const textoAviso = avisoPista === 'sin_audio' ? 'Sin sonido'
+    : avisoPista === 'audio_sin_datos' ? 'Sonido sin datos'
+      : avisoPista === 'sin_video' ? 'Sin imagen' : null;
   const checked = stream.health_checked_at ? `Revisado ${timeAgo(stream.health_checked_at)} (${formatDateTime(stream.health_checked_at)})` : 'Nunca revisado';
   if (status === 'online') {
     const mbps = stream.health_mbps;
@@ -654,9 +659,18 @@ function HealthCell({ stream, checking }: { stream: Stream; checking: boolean })
     return (
       <span
         className="health-cell"
-        title={typeof mbps === 'number' ? `El origen entrega ${mbps.toFixed(2)} Mbps\n${checked}` : checked}
+        title={[
+          typeof mbps === 'number' ? `El origen entrega ${mbps.toFixed(2)} Mbps` : null,
+          stream.health_video ? `Imagen: ${stream.health_video}` : null,
+          stream.health_audio ? `Sonido: ${stream.health_audio}` : (textoAviso ? 'Este canal llega sin sonido' : null),
+          checked,
+        ].filter(Boolean).join('\n')}
       >
-        {flojo ? (
+        {textoAviso ? (
+          <Badge tone="amber" dot>
+            {textoAviso}
+          </Badge>
+        ) : flojo ? (
           <Badge tone="amber" dot>
             Calidad baja
           </Badge>
@@ -666,11 +680,14 @@ function HealthCell({ stream, checking }: { stream: Stream; checking: boolean })
           </Badge>
         )}
         <span className="health-sub">
-          {typeof mbps === 'number' && mbps > 0
-            ? `${mbps.toFixed(2)} Mbps`
-            : stream.health_ms !== null && stream.health_ms !== undefined
-              ? `${formatNumber(stream.health_ms)} ms`
-              : ''}
+          {[
+            typeof mbps === 'number' && mbps > 0
+              ? `${mbps.toFixed(2)} Mbps`
+              : stream.health_ms !== null && stream.health_ms !== undefined
+                ? `${formatNumber(stream.health_ms)} ms`
+                : '',
+            pistas,
+          ].filter(Boolean).join(' · ')}
         </span>
       </span>
     );

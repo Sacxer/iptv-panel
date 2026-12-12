@@ -5,6 +5,13 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.7.1 · 2026-12-12
+
+- **Un equipo, un registro.** Hasta ahora, si la ONU del cliente le cambiaba la IP, o si el mismo aparato entraba por la app y por la API Xtream, el panel lo anotaba dos veces y le gastaba dos conexiones (de ahí los «límite alcanzado» sin motivo). Ahora la app manda su MAC y el portal reconoce el equipo por ella: la misma MAC es el mismo aparato, cambie de IP o reinstalen la app. Los registros repetidos de un aparato se unen solos, y en *Dispositivos → Duplicados* aparece «Misma MAC» como motivo.
+- **Las conexiones se cuentan por equipo, no por IP.** Un cliente con una sola conexión ya no se queda por fuera cuando su equipo cambia de dirección en mitad de la película.
+- **La revisión de canales dice si traen imagen y sonido.** Además de responder y de los Mbps, ahora lee lo que el canal publica y muestra, por ejemplo, «H.264 + AAC»; marca en ámbar los canales que llegan **sin sonido**, los que anuncian sonido pero no lo mandan, y los que no traen imagen.
+- **Relé compartido: no se reparte lo que no es video.** Algunos proveedores responden con una lista HLS aunque la dirección no lo diga; repartir ese texto como si fuera video dejaba el canal en negro. Ahora el portal lo detecta y entrega ese canal como siempre, sin relé.
+
 ## 1.7.0 · 2026-12-12
 
 - **Relé compartido**: el portal baja **una sola copia** del canal y se la reparte a todos los que lo estén viendo. Es para los canales que vienen de fuera: antes, diez clientes viendo el mismo canal abrían diez conexiones a internet y se bajaban diez copias; ahora es una sola, vean diez o vean quinientos. Se activa canal por canal en *Entrega → Relé compartido*.

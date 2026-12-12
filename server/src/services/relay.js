@@ -36,6 +36,12 @@ class Rele {
     this.vivo = true;
     this.controlador = new AbortController();
     this.temporizadorApagado = null;
+    // Hasta no ver lo que manda el origen no se sabe si se puede repartir. Si resulta ser una lista HLS
+    // o una página de error, no es video continuo: a esos clientes se les redirige como siempre, porque
+    // repartir el texto de la lista como si fuera video deja la pantalla en negro.
+    this.sirve = null;
+    this.urlFinal = urls[0] || '';
+    this.listo = new Promise((r) => { this.avisarListo = r; });
     this.bucle();
   }
 
@@ -79,11 +85,25 @@ class Rele {
             continue;
           }
           this.tipo = upstream.headers.get('content-type') || 'video/mp2t';
+          this.urlFinal = upstream.url || url;
           this.conectado = true;
           fallos = 0;
+          let revisado = this.sirve !== null;
           for await (const trozo of Readable.fromWeb(upstream.body)) {
             if (!this.vivo) return;
-            this.repartir(Buffer.from(trozo));
+            const buf = Buffer.from(trozo);
+            if (!revisado) {
+              revisado = true;
+              if (!esVideoContinuo(this.tipo, this.urlFinal, buf)) {
+                this.sirve = false;
+                this.avisarListo();
+                this.apagar();
+                return;
+              }
+              this.sirve = true;
+              this.avisarListo();
+            }
+            this.repartir(buf);
           }
         } catch {
           // Se cayó el origen: se prueba la siguiente fuente y luego se reintenta.
@@ -92,6 +112,8 @@ class Rele {
         if (!this.vivo) return;
       }
       fallos++;
+      // Ni una fuente respondió: que el primer cliente no se quede esperando.
+      if (this.sirve === null && fallos >= this.urls.length) this.avisarListo();
       await new Promise((r) => setTimeout(r, Math.min(1000 * fallos, 10_000)));
     }
   }
@@ -115,6 +137,7 @@ class Rele {
 
   apagar() {
     this.vivo = false;
+    this.avisarListo?.();
     clearTimeout(this.temporizadorApagado);
     this.controlador.abort();
     for (const res of this.clientes) res.end();
@@ -123,6 +146,25 @@ class Rele {
     this.bufferBytes = 0;
     if (reles.get(this.streamId) === this) reles.delete(this.streamId);
   }
+}
+
+/**
+ * ¿Lo que manda el origen es video continuo (MPEG-TS), que es lo único que se puede repartir?
+ * Una lista HLS o una página de error no lo son: repartirlas deja a todo el mundo en negro.
+ */
+export function esVideoContinuo(tipo, url, primerosBytes) {
+  const t = String(tipo || '').toLowerCase();
+  if (t.includes('mpegurl') || t.includes('text/html') || t.includes('application/json')) return false;
+  if (/\.m3u8(\?|$)/i.test(String(url || ''))) return false;
+  const inicio = primerosBytes.subarray(0, 8).toString('latin1');
+  if (inicio.startsWith('#EXTM3U') || inicio.startsWith('<')) return false;
+  // Un flujo MPEG-TS lleva un 0x47 cada 188 bytes. Si no aparece ese patrón, no es video continuo.
+  if (primerosBytes.length < 376) return true; // muy poco para juzgar: se le da el beneficio de la duda
+  const limite = Math.min(primerosBytes.length - 376, 1880);
+  for (let i = 0; i <= limite; i++) {
+    if (primerosBytes[i] === 0x47 && primerosBytes[i + 188] === 0x47 && primerosBytes[i + 376] === 0x47) return true;
+  }
+  return false;
 }
 
 function opcionesDe(settings) {
@@ -138,11 +180,22 @@ function opcionesDe(settings) {
  * Entrega el canal desde el relé compartido. Si nadie lo estaba viendo, abre la única conexión
  * con el origen; si ya estaba encendido, el cliente se cuelga de ella sin gastar internet.
  */
-export function serveFromRelay(req, res, { streamId, urls, settings }) {
+export async function serveFromRelay(req, res, { streamId, urls, settings }) {
   let rele = reles.get(streamId);
   if (!rele || !rele.vivo) {
     rele = new Rele(streamId, urls, opcionesDe(settings));
     reles.set(streamId, rele);
+  }
+  if (rele.sirve === null) {
+    // El primero espera a saber qué manda el origen; si tarda, se le entrega como siempre.
+    await Promise.race([rele.listo, new Promise((r) => setTimeout(r, 6000))]);
+  }
+  if (rele.sirve !== true) {
+    // No es video continuo (lista HLS, página de error…): se entrega como antes del relé.
+    res.statusCode = 302;
+    res.setHeader('Location', rele.urlFinal || urls[0]);
+    res.end();
+    return undefined;
   }
   res.statusCode = 200;
   res.setHeader('Content-Type', rele.tipo || 'video/mp2t');

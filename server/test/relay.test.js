@@ -124,6 +124,44 @@ describe('relé compartido', () => {
     assert.equal(relayStats().length, 0, 'el relé debería haberse apagado solo');
   });
 
+  test('un origen que manda lista HLS no se reparte: se redirige como siempre', async () => {
+    // Varios proveedores de fuera responden con una lista .m3u8 aunque la dirección no lo diga.
+    // Repartir ese texto como si fuera video dejaba la pantalla en negro.
+    const hls = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      res.end('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:3,\ntrozo1.ts\n');
+    });
+    hls.listen(0);
+    await new Promise((r) => hls.once('listening', r));
+    const urlHls = `http://127.0.0.1:${hls.address().port}/canal`;
+
+    const portalHls = http.createServer((req, res) => {
+      serveFromRelay(req, res, {
+        streamId: 99,
+        urls: [urlHls],
+        settings: { relay_buffer_mb: 1, relay_max_backlog_mb: 1, relay_linger_seconds: 1 },
+      });
+    });
+    portalHls.listen(0);
+    await new Promise((r) => portalHls.once('listening', r));
+
+    const respuesta = await new Promise((resolve, reject) => {
+      const req = http.get(`http://127.0.0.1:${portalHls.address().port}/ver.ts`, (res) => {
+        res.resume();
+        resolve({ status: res.statusCode, location: res.headers.location });
+      });
+      req.on('error', reject);
+    });
+    assert.equal(respuesta.status, 302, 'debe redirigir, no repartir la lista');
+    assert.equal(respuesta.location, urlHls);
+    assert.ok(!relayStats().some((r) => r.stream_id === 99), 'no debe quedar un relé encendido para ese canal');
+
+    portalHls.closeAllConnections();
+    portalHls.close();
+    hls.closeAllConnections();
+    hls.close();
+  });
+
   test('si se cae el origen, se reconecta solo', async () => {
     const a = await verCanal();
     await esperar(300);

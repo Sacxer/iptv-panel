@@ -56,6 +56,20 @@ function header(headers, name) {
   return v ? String(Array.isArray(v) ? v[0] : v).trim().slice(0, 255) : '';
 }
 
+/**
+ * Deja la MAC en un solo formato (AA:BB:CC:DD:EE:FF) y descarta las que no reconocen a nadie: la falsa que
+ * devuelve Android desde la versión 6 (02:00:00:00:00:00), la de puros ceros y la de difusión. Las MAC
+ * «de fábrica» y las que Android se inventa por red se aceptan igual: lo que importa es que el mismo equipo
+ * en la misma casa siempre mande la misma, aunque la ONU le cambie la IP.
+ */
+export function normalizeMac(valor) {
+  const hex = String(valor || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (hex.length !== 12) return '';
+  const mac = hex.match(/../g).join(':');
+  if (['00:00:00:00:00:00', '02:00:00:00:00:00', 'FF:FF:FF:FF:FF:FF'].includes(mac)) return '';
+  return mac;
+}
+
 function osOf(ua) {
   let m = /Android[ /]?([\d.]+)?/i.exec(ua);
   if (m) return m[1] ? `Android ${m[1]}` : 'Android';
@@ -91,7 +105,7 @@ export function detectDevice(userAgent, headers = {}) {
     appBuild: /^\d{1,10}$/.test(header(headers, 'x-app-build')) ? Number(header(headers, 'x-app-build')) : null,
     appDistribution: ['play', 'portal', 'tizen', 'webos'].includes(header(headers, 'x-app-distribution').toLowerCase()) ? header(headers, 'x-app-distribution').toLowerCase() : '',
     uid: header(headers, 'x-device-id'),
-    mac: header(headers, 'x-device-mac').toUpperCase(),
+    mac: normalizeMac(header(headers, 'x-device-mac')),
     // high: el User-Agent identifica el tipo de equipo; low: solo nombra la app o el reproductor (VLC, okhttp…)
     confidence: 'high',
   };

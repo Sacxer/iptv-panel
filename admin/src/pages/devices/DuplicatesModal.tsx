@@ -12,6 +12,7 @@ import { formatDateTime, formatNumber, timeAgo } from '../../utils/format';
 import { DEVICE_TYPE_LABEL } from '../../utils/labels';
 
 export const DUPLICATE_REASON: Record<string, string> = {
+  same_mac: 'Misma MAC: es el mismo aparato',
   same_signature: 'Misma app/equipo con el mismo cliente',
   same_session: 'Firma genérica de la app junto al equipo real, misma red',
   mixed: 'Varios motivos',

@@ -113,13 +113,24 @@ export async function recordDeviceSeen(req, user, activity) {
 
     const t = now();
     let device = await findByUid(uid);
+    // La MAC es lo único que no cambia: ni porque la ONU le dé otra IP, ni porque reinstalen la app.
+    // Si el equipo la manda y ya hay un aparato con esa MAC, es el mismo aparato, aunque la firma sea otra.
+    if (!device && info.mac) {
+      const porMac = await db('devices').where('mac', info.mac)
+        .whereNot('inventory_status', 'retired')
+        .where((w) => w.where('user_id', user.id).orWhere('last_user_id', user.id).orWhereNull('user_id'))
+        .orderBy('last_seen_at', 'desc')
+        .first();
+      if (porMac) {
+        device = porMac;
+        if (device.uid && device.uid !== uid) await addAlias(device.uid, device.id, t);
+        if (device.uid !== uid) await db('devices').where({ id: device.id }).update({ uid });
+        device.uid = uid;
+      }
+    }
     if (!device && !info.uid) {
       device = await findByUid(`ua:${user.id}:${sha1(userAgent)}`);
       if (device) await addAlias(uid, device.id, t);
-    }
-    if (!device && info.mac) {
-      device = await db('devices').whereNull('uid').where('mac', info.mac).first();
-      if (device) await db('devices').where({ id: device.id }).update({ uid });
     }
     if (!device) {
       const recent = await db('devices')
@@ -128,7 +139,8 @@ export async function recordDeviceSeen(req, user, activity) {
         .where('last_seen_at', '>=', t - MERGE_WINDOW_SECONDS)
         .whereNot('inventory_status', 'retired')
         .orderBy('last_seen_at', 'desc');
-      device = recent.find((d) => isCompatible(d, info)) || null;
+      // Dos equipos con MAC distinta no son el mismo, por más que compartan la IP de la casa.
+      device = recent.find((d) => isCompatible(d, info) && !(info.mac && d.mac && d.mac !== info.mac)) || null;
       if (device) {
         if (info.uid && !String(device.uid || '').startsWith('id:')) {
           // La app propia se identificó: su ID pasa a ser la firma principal del equipo.
@@ -138,6 +150,20 @@ export async function recordDeviceSeen(req, user, activity) {
         } else {
           await addAlias(uid, device.id, t);
         }
+      }
+    }
+    // El mismo aparato se registraba dos veces: una por la app y otra por la API Xtream, porque cada una
+    // llega con una firma distinta. Con la MAC ya se sabe que son el mismo, así que se unen solos.
+    if (device && info.mac) {
+      const gemelos = await db('devices')
+        .where('mac', info.mac)
+        .whereNot('id', device.id)
+        .whereNot('inventory_status', 'retired');
+      if (gemelos.length) {
+        const todos = [device, ...gemelos].sort((a, b) => keepScore(b) - keepScore(a));
+        const queda = todos[0];
+        await mergeDevices(queda.id, todos.slice(1).map((d) => d.id));
+        device = await db('devices').where({ id: queda.id }).first();
       }
     }
     const settings = await getSettings();
@@ -184,7 +210,8 @@ export async function recordDeviceSeen(req, user, activity) {
     // Una firma más específica (con modelo/tipo) mejora los datos de un equipo que solo se conocía por la app.
     if (specific || !device.user_agent) patch.user_agent = userAgent;
     if (!bool(device.type_locked) && info.type !== 'unknown' && (specific || device.type === 'unknown')) patch.type = info.type;
-    for (const k of ['brand', 'model', 'os', 'mac']) if (info[k] && !device[k]) patch[k] = info[k];
+    for (const k of ['brand', 'model', 'os']) if (info[k] && !device[k]) patch[k] = info[k];
+    if (info.mac && info.mac !== device.mac) patch.mac = info.mac; // la que mande el equipo es la buena
     if (info.app && (!device.app || (specific && info.app !== 'Navegador'))) patch.app = info.app;
     if (info.appVersion) Object.assign(patch, { app_version: info.appVersion, app_build: info.appBuild ?? null, app_distribution: info.appDistribution || null });
     if (!device.user_id && device.inventory_status !== 'retired') {
@@ -234,6 +261,8 @@ export async function findDuplicateGroups() {
     const who = owner(d) ?? `ip:${d.last_ip || '?'}`;
     push(`ua|${who}|${sha1(normalizeUserAgent(d.user_agent))}|${normModel(d.model)}`, 'same_signature', d);
   }
+  // 1 bis) Misma MAC: es el mismo aparato, sin más vueltas.
+  for (const d of devices) if (d.mac) push(`mac|${d.mac}`, 'same_mac', d);
   // 2) Firma genérica (solo la app) junto a un equipo concreto del mismo cliente y la misma IP.
   const byOwnerIp = new Map();
   for (const d of devices) {

@@ -7,6 +7,7 @@ import {
 } from '../lib/access.js';
 import { getSettings } from '../lib/settings.js';
 import { bool, now, parseJson } from '../lib/util.js';
+import { normalizeMac } from '../lib/deviceDetect.js';
 import { recordDeviceSeen } from './devices.js';
 import { serveFromRelay } from './relay.js';
 import {
@@ -76,6 +77,11 @@ export async function serveStream(req, res, { kind, username, password, streamId
   const ip = clientIp(req);
   const userAgent = (req.get('user-agent') || '').slice(0, 500);
   const isHead = req.method === 'HEAD';
+  // Firma estable del equipo, para contar conexiones por aparato y no por IP (la ONU se la cambia).
+  // Un reproductor de televisor no puede mandar cabeceras: su identificador llega como ?did= en la dirección.
+  const macCliente = normalizeMac(req.get('x-device-mac'));
+  const idCliente = String(req.get('x-device-id') || req.query?.did || '').trim().slice(0, 100);
+  const deviceKey = macCliente ? `mac:${macCliente}` : (idCliente ? `id:${idCliente}` : '');
 
   const urls = [stream.source_url, ...(parseJson(stream.backup_urls, []) || [])].filter(Boolean);
   const isHls = ext === 'm3u8' || /\.m3u8(\?|$)/i.test(urls[0] || '');
@@ -110,8 +116,12 @@ export async function serveStream(req, res, { kind, username, password, streamId
   if (!isHead) {
     const timeout = Number(settings.connection_timeout_seconds) || 60;
     const active = await db('connections').where('user_id', user.id).where('last_seen_at', '>=', t - timeout);
-    // El mismo dispositivo (IP + agente) que cambia de canal no cuenta como conexión nueva.
-    const same = active.find((c) => c.ip === ip && c.user_agent === userAgent);
+    // Firma del equipo para contar conexiones. La IP no sirve: la ONU del cliente se la cambia y el portal
+    // creía que era otro equipo, así que el cliente gastaba dos conexiones y le salía «límite alcanzado».
+    // Se usa la MAC si la manda, si no su identificador, y solo como último recurso la IP con el agente.
+    const same = active.find((c) => (deviceKey && c.device_key)
+      ? c.device_key === deviceKey
+      : (!c.device_key && c.ip === ip && c.user_agent === userAgent));
     const max = Number(user.max_connections);
     if (!same && max > 0 && active.length >= max) {
       return deny(res, 429, `Límite de conexiones alcanzado (${max})`);
@@ -119,6 +129,8 @@ export async function serveStream(req, res, { kind, username, password, streamId
     const row = {
       stream_id: stream.id, stream_type: stream.type, last_seen_at: t, mode: delivery === 'node' ? 'node' : delivery,
       server_id: server?.id ?? null,
+      // Una conexión vieja sin firma la adopta en cuanto el equipo se identifica.
+      ...(deviceKey ? { device_key: deviceKey } : {}),
     };
     if (same && !EXACT_MODES.includes(same.mode) && !['proxy', 'relay', 'node'].includes(delivery)) {
       await db('connections').where({ id: same.id }).update(row);
@@ -127,7 +139,7 @@ export async function serveStream(req, res, { kind, username, password, streamId
       // En modos exactos cada reproducción tiene su propia conexión; la anterior del mismo equipo se reemplaza.
       if (same) await dropConnection(same.id);
       connectionId = await insertId(db, 'connections', {
-        ...row, user_id: user.id, ip, user_agent: userAgent, started_at: t,
+        ...row, user_id: user.id, ip, user_agent: userAgent, device_key: deviceKey || null, started_at: t,
       });
     }
     await db('users').where({ id: user.id }).update({ last_seen_at: t, last_ip: ip });
@@ -149,7 +161,7 @@ export async function serveStream(req, res, { kind, username, password, streamId
       res.status(200).type('video/mp2t').end();
       return undefined;
     }
-    return serveFromRelay(req, res, { streamId: stream.id, urls, settings });
+    return await serveFromRelay(req, res, { streamId: stream.id, urls, settings });
   }
   if (delivery === 'proxy') {
     if (isHead) {

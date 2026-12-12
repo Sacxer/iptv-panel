@@ -786,6 +786,39 @@ const migrations = {
       });
     },
   },
+  '018_device_key': {
+    // La ONU del cliente le cambia la IP y el portal lo tomaba por otro equipo: otra conexión, otro aparato.
+    // Ahora cada conexión guarda una firma del equipo (MAC si la manda, si no su identificador) y se cuenta por esa,
+    // no por la IP.
+    async up(knex) {
+      await knex.schema.alterTable('connections', (t) => {
+        t.string('device_key', 128).nullable().index();
+      });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('connections', (t) => {
+        t.dropColumn('device_key');
+      });
+    },
+  },
+  '019_stream_tracks': {
+    // La revisión de canales ahora dice qué trae cada uno: imagen (y con qué compresión) y sonido.
+    // Así se ven de una los canales mudos o los que responden pero no mandan video.
+    async up(knex) {
+      await knex.schema.alterTable('streams', (t) => {
+        t.string('health_video', 24).nullable();
+        t.string('health_audio', 48).nullable();
+        t.string('health_track_warning', 24).nullable();
+      });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('streams', (t) => {
+        t.dropColumn('health_video');
+        t.dropColumn('health_audio');
+        t.dropColumn('health_track_warning');
+      });
+    },
+  },
 };
 
 export const migrationSource = {
