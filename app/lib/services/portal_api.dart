@@ -241,8 +241,18 @@ Future<ActivationResult> activarConCodigo({
       // El portal explica qué pasó con el código (ya usado, vencido, anulado, cuenta
       // suspendida…). Eso es justo lo que el cliente necesita leer en pantalla.
       final motivo = _motivoDelPortal(body);
-      if (motivo.isNotEmpty) {
+      // Veredictos del portal sobre el código: esos sí los lee el cliente. Un 404 no cuenta,
+      // porque es lo que contesta un portal viejo que todavía no sabe de códigos.
+      const veredictos = {400, 403, 409, 410, 429};
+      if (motivo.isNotEmpty && veredictos.contains(res.statusCode)) {
         throw ApiException(motivo, statusCode: res.statusCode, kind: ApiErrorKind.http);
+      }
+      if (res.statusCode == 404) {
+        throw const ApiException(
+          'El servidor todavía no admite códigos de activación: avísele a su proveedor',
+          statusCode: 404,
+          kind: ApiErrorKind.network,
+        );
       }
       // Contestó algo que no es del portal (por ejemplo el XtreamUI viejo en ese puerto, o una
       // página de error): se trata como dirección equivocada para poder probar la siguiente.

@@ -102,6 +102,14 @@ void main() {
       expect(llamadas, 1, reason: 'el mensaje del portal manda: no se insiste en otra dirección');
     });
 
+    test('con un portal viejo (404) avisa que no admite códigos', () async {
+      final (client, _) = fakeClient({'error': 'Ruta no encontrada'}, status: 404);
+      await expectLater(
+        activarEnPortalPropio(code: '123456', urls: const ['http://viejo.test'], client: client),
+        throwsA(isA<ApiException>().having((e) => e.message, 'mensaje', contains('no admite códigos'))),
+      );
+    });
+
     test('la app trae la dirección del portal adentro', () {
       expect(AppConfig.tienePortalPropio, isTrue);
       expect(AppConfig.portalUrls, isNotEmpty);
