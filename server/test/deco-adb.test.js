@@ -90,7 +90,7 @@ const esperar = async (fn, ms = 20_000) => {
 
 describe('instalar el agente por la red', () => {
   test('rangos: una IP, un tramo y una red; nada descomunal', async () => {
-    const { expandRange, suggestedRange, parseIp } = await import('../src/services/decoAdb.js');
+    const { expandRange, suggestedRange, parseIp, parseTarget } = await import('../src/services/decoAdb.js');
     assert.deepEqual(expandRange('192.168.30.7'), ['192.168.30.7']);
     assert.deepEqual(expandRange('192.168.30.10-12'), ['192.168.30.10', '192.168.30.11', '192.168.30.12']);
     const red = expandRange('192.168.30.0/24');
@@ -102,6 +102,15 @@ describe('instalar el agente por la red', () => {
     assert.throws(() => expandRange('hola'), /Escribe una IP/);
     assert.equal(suggestedRange({ eth0: [{ address: '192.168.30.100', family: 4, internal: false }] }), '192.168.30.0/24');
     assert.equal(parseIp('999.1.1.1'), null);
+
+    // Equipos detrás del router del cliente: la depuración llega por otro puerto reenviado.
+    assert.deepEqual(expandRange('190.40.1.2:15555'), ['190.40.1.2:15555']);
+    assert.deepEqual(expandRange('192.168.30.7:5555'), ['192.168.30.7'], 'el puerto de siempre no se escribe');
+    assert.deepEqual(parseTarget('190.40.1.2:15555'), { ip: '190.40.1.2', port: 15555, target: '190.40.1.2:15555' });
+    assert.equal(parseTarget('190.40.1.2').port, 5555);
+    assert.equal(parseTarget('190.40.1.2:0'), null);
+    assert.equal(parseTarget('190.40.1.2:99999'), null);
+    assert.throws(() => expandRange('190.40.1.2:abc'), /Escribe una IP/);
   });
 
   test('busca equipos con la depuración abierta y dice cuáles ya tienen el agente', async () => {

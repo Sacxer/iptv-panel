@@ -53,6 +53,21 @@ export function parseIp(ip) {
   return parts;
 }
 
+/**
+ * Dirección de un equipo: "192.168.30.5" o "190.40.1.2:15555" (cuando el router del cliente reenvía
+ * la depuración a otro puerto). Devuelve null si no es válida.
+ */
+export function parseTarget(text) {
+  const m = /^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::(\d{1,5}))?$/.exec(String(text || '').trim());
+  if (!m || !parseIp(m[1])) return null;
+  const port = m[2] ? Number(m[2]) : ADB_PORT;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { ip: m[1], port, target: `${m[1]}:${port}` };
+}
+
+/** Como se escribe en el panel: la IP sola si usa el puerto de siempre. */
+const comoSeEscribe = (t) => (t.port === ADB_PORT ? t.ip : t.target);
+
 const toInt = (parts) => ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3];
 const toIp = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
 
@@ -89,8 +104,10 @@ export function expandRange(range) {
     for (let i = desde; i <= hasta; i++) out.push(`${rango[1]}.${i}`);
     return out;
   }
-  if (parseIp(text)) return [text];
-  throw new HttpError(400, 'Escribe una IP, un rango (192.168.30.10-60) o una red (192.168.30.0/24)');
+  const uno = parseTarget(text);
+  if (uno) return [comoSeEscribe(uno)];
+  throw new HttpError(400, 'Escribe una IP (con puerto si el router lo reenvía, p. ej. 190.40.1.2:15555), '
+    + 'un rango (192.168.30.10-60) o una red (192.168.30.0/24)');
 }
 
 /** Red local del servidor, para proponerla en el panel. */
@@ -137,7 +154,9 @@ async function pool(items, limit, fn) {
 
 /** Datos del equipo (marca, modelo, serie y si ya tiene el agente). */
 export async function probeDevice(ip) {
-  const target = `${ip}:${ADB_PORT}`;
+  const t = parseTarget(ip);
+  if (!t) return { ip, reachable: false, authorized: false, detail: 'Dirección no válida' };
+  const target = t.target;
   const conectado = await adb(['connect', target], { timeout: 15_000 });
   if (!/connected to/i.test(conectado.out)) {
     return { ip, reachable: true, authorized: false, detail: conectado.out || 'No respondió a la conexión ADB' };
@@ -168,8 +187,11 @@ export async function scan(range) {
   const { available, error } = await adbAvailable();
   if (!available) throw new HttpError(503, `Falta adb en el servidor: instálalo con "sudo apt-get install -y adb" (${error})`);
   const ips = expandRange(range);
-  const abiertos = await pool(ips, SCAN_CONCURRENCY, async (ip) => ((await portOpen(ip)) ? ip : null));
-  abiertos.sort((a, b) => toInt(parseIp(a)) - toInt(parseIp(b)));
+  const abiertos = await pool(ips, SCAN_CONCURRENCY, async (dir) => {
+    const t = parseTarget(dir);
+    return t && (await portOpen(t.ip, t.port)) ? dir : null;
+  });
+  abiertos.sort((a, b) => toInt(parseTarget(a).ip.split('.').map(Number)) - toInt(parseTarget(b).ip.split('.').map(Number)));
   const devices = [];
   for (const ip of abiertos) devices.push(await probeDevice(ip));
   return { range, scanned: ips.length, devices };
@@ -184,7 +206,9 @@ const REMOTE_DIR = '/data/local/tmp/iptv-agente';
 
 /** Instala el agente en un equipo. Devuelve { ok, log } con todo lo que respondió el equipo. */
 export async function installOn(ip, { closeAdb = false, conf, files }) {
-  const target = `${ip}:${ADB_PORT}`;
+  const t = parseTarget(ip);
+  if (!t) return { ok: false, log: [], error: 'Dirección no válida' };
+  const target = t.target;
   const log = [];
   const paso = async (titulo, args, opciones) => {
     const r = await adb(args, opciones);
@@ -251,7 +275,7 @@ export function jobState(id) {
 
 /** Instala en varios equipos, uno tras otro, en segundo plano. Devuelve el trabajo para seguirlo. */
 export async function startInstall(admin, { ips = [], close_adb: closeAdb = false } = {}) {
-  const lista = [...new Set(ips.map((ip) => String(ip).trim()))].filter((ip) => parseIp(ip));
+  const lista = [...new Set(ips.map((ip) => String(ip).trim()))].filter((ip) => parseTarget(ip));
   if (!lista.length) throw new HttpError(400, 'Elige al menos un equipo');
   if (lista.length > 50) throw new HttpError(400, 'Máximo 50 equipos por vez');
   const { available, error } = await adbAvailable();

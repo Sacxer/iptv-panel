@@ -5,6 +5,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.4.1 · 2026-12-12
+- Instalar por red: ahora acepta la dirección con puerto (`190.40.1.2:15555`). Sirve para los TV box en casa
+  del cliente: se reenvía en su router un puerto hacia el 5555 del equipo y el servidor le instala el agente
+  desde donde esté, sin que el equipo tenga la app. Deja marcado «cerrar la depuración ADB al terminar» y
+  quita el reenvío después.
+
 ## 1.4.0 · 2026-12-11
 - Dispositivos: en el menú de cada equipo, **Instalar agente de control remoto**. El panel deja la tarea
   apuntada y la app del equipo la recoge en su siguiente consulta al portal: descarga el agente, lo instala

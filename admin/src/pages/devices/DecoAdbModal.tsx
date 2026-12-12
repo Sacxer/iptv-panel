@@ -108,12 +108,15 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
             <p className="muted">
               El servidor se conecta a los TV box por su depuración ADB, les copia el agente y los reinicia: no hay que
               llevar un PC hasta el equipo. Hace falta que el TV box tenga root y la depuración por red encendida.
+              Para un equipo en casa del cliente, reenvía en su router un puerto hacia el 5555 del TV box y escribe
+              aquí esa dirección con el puerto; deja marcado «cerrar la depuración al terminar» y quita el reenvío
+              después.
             </p>
 
             <div className="grid-2 align-start">
               <FormField
                 label="Dónde buscar"
-                hint="Una IP, un tramo (192.168.30.10-60) o una red (192.168.30.0/24). Máximo 1024 direcciones."
+                hint="Una IP, un tramo (192.168.30.10-60) o una red (192.168.30.0/24). Si el router del cliente reenvía la depuración a otro puerto, escríbelo: 190.40.1.2:15555. Máximo 1024 direcciones."
               >
                 <input
                   className="input mono"
