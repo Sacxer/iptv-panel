@@ -223,6 +223,12 @@ fi
 echo "Node $(node -v)"
 
 id -u "$APP_USER" >/dev/null 2>&1 || useradd --system --home "$APP_DIR" --shell /usr/sbin/nologin "$APP_USER"
+# Acceso al chip de video: sin esto, pasar canales a H.264 falla con «permiso denegado».
+for grupo in render video; do
+  if getent group "$grupo" >/dev/null 2>&1 && ! id -nG "$APP_USER" | tr ' ' '\n' | grep -qx "$grupo"; then
+    usermod -aG "$grupo" "$APP_USER" && echo "Usuario $APP_USER agregado al grupo $grupo (chip de video)"
+  fi
+done
 mkdir -p "$APP_DIR"
 
 if (( ! FRESH )) && [[ -f "$APP_DIR/server/scripts/backup-now.js" ]]; then
