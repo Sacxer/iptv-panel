@@ -182,6 +182,13 @@ class _PlayerScreenState extends State<PlayerScreen>
         // imagen: es la mayor parte de la espera al cambiar de canal.
         platform.setProperty('demuxer-lavf-analyzeduration', '1').catchError((Object _) {});
         platform.setProperty('demuxer-lavf-probesize', '1000000').catchError((Object _) {});
+        // Los canales HLS llegan en trozos de unos 3 segundos. Por defecto se empieza tres
+        // trozos atrás: eso son 9 segundos de retraso y de descarga antes de ver nada. Con
+        // live_start_index=-1 se arranca en el trozo más nuevo, y con http_persistent se
+        // reaprovecha la conexión en vez de abrir una por trozo.
+        platform
+            .setProperty('demuxer-lavf-o', 'live_start_index=-1,http_persistent=1')
+            .catchError((Object _) {});
       }
     }
     // En la TV en vivo el video se entrega directo al chip de video del equipo (como hacen las
@@ -221,7 +228,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _wasBlocked = _isBlocked;
 
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Solo hace falta cuando se ve la hora: con los controles ocultos no se repinta nada.
+      if (mounted && _overlay) setState(() => _now = DateTime.now());
     });
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) => _checkStall());
     _scheduleHide();
@@ -660,7 +668,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _showOverlay({bool focusPlay = false}) {
-    if (!_overlay) setState(() => _overlay = true);
+    if (!_overlay) {
+      setState(() {
+        _overlay = true;
+        _now = DateTime.now(); // la hora puede llevar hasta 15 s parada mientras no se ve
+      });
+    }
     _scheduleHide();
     if (focusPlay && !_touchMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -810,6 +823,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
       _scheduleHide();
       return KeyEventResult.ignored;
+    }
+    // Atrás: lo atiende el PopScope (_handleBack). Si aquí se mostraran los controles, el mismo
+    // pulsador los ocultaría después y nunca se saldría del canal.
+    if (key == LogicalKeyboardKey.goBack) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) _handleBack();
+      return KeyEventResult.handled;
     }
     if (!_overlay) _showOverlay();
     return KeyEventResult.ignored;

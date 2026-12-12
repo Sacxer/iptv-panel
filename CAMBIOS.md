@@ -17,6 +17,8 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 
 - La TV en vivo se entrega directa al chip de video del equipo. En un TV box de prueba (Allwinner H3) el mismo canal pasó de 20 a 42 cuadros por segundo, sin los tirones de antes, y la app bajó de 1,29 a 0,78 núcleos de procesador. Se acabó la imagen partida con los colores separados.
 - Cada canal se ajusta solo a la pantalla: si viene casi del mismo formato, la llena y se come los bordes negros que traen muchos canales; si es de formato muy distinto, respeta la imagen entera. El ajuste que se elija a mano queda recordado para ese canal.
+- Cambiar de canal es más rápido: los canales HLS arrancan en el trozo más nuevo en vez de tres atrás, y se reaprovecha la conexión. En el mismo TV box, de 4,2 a 1,6-2,5 segundos.
+- Arreglado el botón Atrás dentro de un canal: antes mostraba y escondía los controles sin salir nunca; ahora vuelve al menú.
 - En Ajustes → Reproducción se puede volver al modo «Compatible» si algún equipo viejo no se lleva bien con el directo.
 
 ## App 1.0.6 · 2026-12-12
