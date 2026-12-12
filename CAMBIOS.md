@@ -5,6 +5,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.7.2 · 2026-12-12
+
+- **Las apps viejas vuelven a cargar la lista.** El portal ya contesta `panel_api.php`, la petición «de una sola vez» de XtreamUI con la que algunas apps y decodificadores piden la cuenta, las categorías y todos los canales juntos (Perfect Player, Smarters antiguos). Antes respondía «no encontrado» y esos clientes se quedaban con la lista vacía. Va por el mismo guardado del catálogo, así que no cuesta trabajo extra al servidor.
+- **Guía de programación.** Se puede cargar una guía XMLTV, emparejarla sola con los canales por nombre y armarla; el cliente ve «ahora» y «a continuación».
+- **Zona horaria.** Quedó en la del operador, para que los vencimientos y la guía no salgan corridos.
+
 ## 1.7.1 · 2026-12-12
 
 - **Un equipo, un registro.** Hasta ahora, si la ONU del cliente le cambiaba la IP, o si el mismo aparato entraba por la app y por la API Xtream, el panel lo anotaba dos veces y le gastaba dos conexiones (de ahí los «límite alcanzado» sin motivo). Ahora la app manda su MAC y el portal reconoce el equipo por ella: la misma MAC es el mismo aparato, cambie de IP o reinstalen la app. Los registros repetidos de un aparato se unen solos, y en *Dispositivos → Duplicados* aparece «Misma MAC» como motivo.

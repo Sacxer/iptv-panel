@@ -342,6 +342,45 @@ router.all('/player_api.php', async (req, res) => {
   res.json(await handler(p, scope));
 });
 
+/* ---------------------------------- panel_api.php ---------------------------------- */
+
+/**
+ * La petición «de una sola vez» de XtreamUI: devuelve la cuenta, el servidor, las categorías y todos
+ * los canales en una sola respuesta. La usan varias apps viejas (Perfect Player, Smarters antiguos) y
+ * algunos decodificadores; sin ella se quedan con la lista vacía.
+ */
+router.all('/panel_api.php', async (req, res) => {
+  const p = params(req);
+  const user = await findUserByCredentials(p.username, p.password);
+  if (!user) return res.json({ user_info: { auth: 0 } });
+  await recordDeviceSeen(req, user, 'xtream_api');
+  const base = await userInfo(user, req);
+  if (userStatus(user) !== 'active') return res.json({ ...base, categories: { live: [], movie: [], series: [] }, available_channels: {} });
+
+  const scope = await contentScope(user);
+  const vePelis = sectionAllowed(user, 'movie');
+  const veSeries = sectionAllowed(user, 'series');
+  const veTv = sectionAllowed(user, 'live');
+  return responderCatalogo(req, res, {
+    clave: `panel|${scope === null ? 'todo' : [...scope].sort((a, b) => a - b).join(',')}|${veTv ? 1 : 0}${vePelis ? 1 : 0}${veSeries ? 1 : 0}`,
+    tipo: 'application/json; charset=utf-8',
+    generar: async () => {
+      const [catsTv, catsPelis, catsSeries, tv, pelis] = await Promise.all([
+        veTv ? actions.get_live_categories(p, scope) : [],
+        vePelis ? actions.get_vod_categories(p, scope) : [],
+        veSeries ? actions.get_series_categories(p, scope) : [],
+        veTv ? actions.get_live_streams({}, scope) : [],
+        vePelis ? actions.get_vod_streams({}, scope) : [],
+      ]);
+      const canales = {};
+      for (const c of [...tv, ...pelis]) canales[String(c.stream_id)] = c;
+      return JSON.stringify({ categories: { live: catsTv, movie: catsPelis, series: catsSeries }, available_channels: canales });
+    },
+    // La cuenta cambia con cada cliente (conexiones activas), así que se añade fuera de lo guardado.
+    ajustar: (texto) => `{"user_info":${JSON.stringify(base.user_info)},"server_info":${JSON.stringify(base.server_info)},${texto.slice(1)}`,
+  });
+});
+
 /* ------------------------------------ get.php ------------------------------------ */
 
 const attr = (v) => String(v ?? '').replace(/"/g, "'").replace(/[\r\n]+/g, ' ');
