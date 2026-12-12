@@ -15,6 +15,7 @@ import { recordDeviceSeen } from '../services/devices.js';
 import { GUIDE_FILE, programmesFor } from '../services/epg.js';
 import { safeZone, zoneParts } from '../lib/time.js';
 import { serveStream } from '../services/streaming.js';
+import { responderCatalogo } from '../lib/catalogo-cache.js';
 
 const router = Router();
 
@@ -312,6 +313,12 @@ const EMPTY_ANSWER = {
   get_series_info: { seasons: [], info: [], episodes: [] },
 };
 
+/** Listas que son iguales para todos los clientes con los mismos paquetes: se pueden guardar. */
+const ACCIONES_CACHEABLES = new Set([
+  'get_live_categories', 'get_vod_categories', 'get_series_categories',
+  'get_live_streams', 'get_vod_streams', 'get_series',
+]);
+
 router.all('/player_api.php', async (req, res) => {
   const p = params(req);
   const user = await findUserByCredentials(p.username, p.password);
@@ -324,12 +331,25 @@ router.all('/player_api.php', async (req, res) => {
   if (userStatus(user) !== 'active' || !sectionAllowed(user, ACTION_SECTION[p.action])) {
     return res.json(EMPTY_ANSWER[p.action] ?? []);
   }
-  res.json(await handler(p, await contentScope(user)));
+  const scope = await contentScope(user);
+  if (ACCIONES_CACHEABLES.has(p.action)) {
+    return responderCatalogo(req, res, {
+      clave: `api|${p.action}|${scope === null ? 'todo' : [...scope].sort((a, b) => a - b).join(',')}|${p.category_id ?? ''}`,
+      tipo: 'application/json; charset=utf-8',
+      generar: async () => JSON.stringify(await handler(p, scope)),
+    });
+  }
+  res.json(await handler(p, scope));
 });
 
 /* ------------------------------------ get.php ------------------------------------ */
 
 const attr = (v) => String(v ?? '').replace(/"/g, "'").replace(/[\r\n]+/g, ' ');
+
+// Marcas que ocupan el sitio del usuario y la clave mientras la lista está guardada. Llevan
+// caracteres de control: no pueden aparecer en el nombre de un canal.
+const MARCA_USUARIO = '\u0001usuario\u0001';
+const MARCA_CLAVE = '\u0001clave\u0001';
 
 router.get('/get.php', async (req, res) => {
   const p = params(req);
@@ -343,14 +363,16 @@ router.get('/get.php', async (req, res) => {
   const liveExt = p.output === 'm3u8' || p.output === 'hls' ? 'm3u8' : 'ts';
   const { base } = requestOrigin(req);
   const e = encodeURIComponent;
-  const creds = `${e(user.username)}/${e(user.password)}`;
+  // Se guarda la lista con marcas y se cambian por el usuario de cada cliente al enviarla.
+  const creds = `${MARCA_USUARIO}/${MARCA_CLAVE}`;
+  const armar = async () => {
   const catNames = new Map((await db('categories').select('id', 'name')).map((c) => [c.id, c.name]));
 
   const live = sectionAllowed(user, 'live') ? await orderedByCategory(liveOrVodQuery('live', scope)) : [];
   // Dirección de la guía en la cabecera: TiviMate, OTT Navigator, Kodi, Perfect Player… la cargan solos.
   const settingsForEpg = await getSettings();
   const hasGuide = live.length > 0 && (fs.existsSync(GUIDE_FILE) || Boolean(settingsForEpg.epg_url));
-  const epgUrl = `${base}/xmltv.php?username=${e(user.username)}&password=${e(user.password)}`;
+  const epgUrl = `${base}/xmltv.php?username=${MARCA_USUARIO}&password=${MARCA_CLAVE}`;
   const lines = [plus && hasGuide ? `#EXTM3U url-tvg="${epgUrl}" x-tvg-url="${epgUrl}"` : '#EXTM3U'];
   const push = (name, url, { epg = '', logo = '', group = '' } = {}) => {
     lines.push(plus
@@ -387,8 +409,20 @@ router.get('/get.php', async (req, res) => {
     }
   }
 
+    return lines;
+  };
+
+  const secciones = ['live', 'movies', 'series'].filter((x) => sectionAllowed(user, x)).join('+');
   res.setHeader('Content-Disposition', 'attachment; filename="playlist.m3u"');
-  res.type('audio/x-mpegurl; charset=utf-8').send(lines.join('\n') + '\n');
+  return responderCatalogo(req, res, {
+    clave: `m3u|${scope === null ? 'todo' : [...scope].sort((a, b) => a - b).join(',')}`
+      + `|${plus}|${liveExt}|${base}|${secciones}`,
+    tipo: 'audio/x-mpegurl; charset=utf-8',
+    generar: async () => (await armar()).join('\n') + '\n',
+    ajustar: (texto) => texto
+      .split(MARCA_USUARIO).join(e(user.username))
+      .split(MARCA_CLAVE).join(e(user.password)),
+  });
 });
 
 /* ------------------------------------ xmltv.php ------------------------------------ */

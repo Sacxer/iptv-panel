@@ -89,6 +89,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _buffering = true;
   bool _userPaused = false;
   DateTime? _bufferingSince;
+  /// Última vez que la imagen avanzó de verdad. Sirve para no tapar con «Cargando…» un canal
+  /// que se está viendo bien: en directo el reproductor avisa de falta de datos muy a menudo.
+  DateTime? _ultimoAvance;
+  Timer? _revisaCargando;
 
   bool _overlay = true;
   bool _locked = false;
@@ -170,7 +174,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _player = Player(
       configuration: PlayerConfiguration(
         title: AppConfig.appName,
-        bufferSize: _isLive ? 8 * 1024 * 1024 : 48 * 1024 * 1024,
+        bufferSize: _isLive ? 32 * 1024 * 1024 : 48 * 1024 * 1024,
       ),
     );
     final platform = _player.platform;
@@ -187,8 +191,17 @@ class _PlayerScreenState extends State<PlayerScreen>
         // live_start_index=-1 se arranca en el trozo más nuevo, y con http_persistent se
         // reaprovecha la conexión en vez de abrir una por trozo.
         platform
-            .setProperty('demuxer-lavf-o', 'live_start_index=-1,http_persistent=1')
+            .setProperty('demuxer-lavf-o', 'live_start_index=-2,http_persistent=1')
             .catchError((Object _) {});
+        // Los canales llegan a tirones (del proveedor o por el WiFi de la casa): se guarda medio
+        // minuto por delante para que esos baches no se vean. Antes se guardaba un segundo.
+        platform.setProperty('cache', 'yes').catchError((Object _) {});
+        platform.setProperty('cache-secs', '30').catchError((Object _) {});
+        platform.setProperty('demuxer-readahead-secs', '15').catchError((Object _) {});
+        // Si se queda sin datos, espera a tener un colchón antes de seguir, en vez de arrancar y
+        // volver a pararse cada dos por tres.
+        platform.setProperty('cache-pause-wait', '2').catchError((Object _) {});
+        platform.setProperty('cache-pause-initial', 'no').catchError((Object _) {});
       }
     }
     // En la TV en vivo el video se entrega directo al chip de video del equipo (como hacen las
@@ -209,6 +222,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       _player.stream.buffering.listen((v) {
         _bufferingSince = v ? DateTime.now() : null;
         if (mounted) setState(() => _buffering = v);
+        _revisaCargando?.cancel();
+        // Si de verdad se paró, al poco rato ya no habrá avanzado y entonces sí se avisa.
+        if (v) {
+          _revisaCargando = Timer(const Duration(milliseconds: 1400), () {
+            if (mounted) setState(() {});
+          });
+        }
       }),
       _player.stream.position.listen(_onPosition),
       _player.stream.duration.listen((d) => _duration.value = d),
@@ -276,6 +296,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _clockTimer,
       _retryTimer,
       _watchdog,
+      _revisaCargando,
       _errorCheck,
       _bgTimer,
       _seekBubbleTimer,
@@ -358,6 +379,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final prev = _position.value;
     _position.value = p;
     if (p > prev && p - prev < const Duration(seconds: 3)) {
+      _ultimoAvance = DateTime.now();
       if (_reconnecting && mounted) setState(() => _reconnecting = false);
       if (_retries > 0 && p.inSeconds % 20 == 0) _retries = 0;
     }
@@ -1165,7 +1187,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Widget _playerStack() {
     final mode = _aspectModes[_aspect];
     final ajuste = _ajusteResuelto(mode);
-    final showSpinner = (_buffering || _reconnecting) && _fatalError == null;
+    final avance = _ultimoAvance;
+    final seVeAndando = avance != null &&
+        DateTime.now().difference(avance) < const Duration(milliseconds: 1400);
+    final showSpinner = (_buffering || _reconnecting) && !seVeAndando && _fatalError == null;
     return Stack(
       fit: StackFit.expand,
       children: [

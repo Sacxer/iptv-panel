@@ -1,6 +1,6 @@
 {
   "name": "iptv-portal-server",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Portal de administración IPTV con API compatible Xtream Codes y migración desde XtreamUI",
   "type": "module",
   "main": "src/index.js",

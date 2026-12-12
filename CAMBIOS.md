@@ -5,6 +5,11 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.6.0 · 2026-12-12
+
+- El portal entrega el catálogo (canales, categorías, películas y la lista M3U) comprimido y ya armado. Antes lo construía entero para cada cliente: con 20 apps pidiéndolo a la vez tardaba 251 ms cada una; ahora se arma una sola vez y se reparte. La lista también viaja comprimida, unas cinco veces más liviana, y si el cliente ya la tiene igual se le contesta «no ha cambiado» sin mandar nada.
+- Cualquier cambio hecho en el panel borra lo guardado al momento, así que los clientes lo ven enseguida.
+
 ## 1.5.0 · 2026-12-12
 - La revisión de canales ahora **mide la calidad**: escucha unos segundos cada canal en vivo y guarda
   cuántos Mbps entrega de verdad el origen (en HLS baja trozos reales). Un canal que responde pero llega
@@ -12,6 +17,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
   y hay un filtro nuevo para verlos todos juntos. El resumen del panel los separa del resto.
 - En *Ajustes* se puede elegir cuántos segundos se mide cada canal (0 = no medir) y a partir de cuántos
   Mbps avisar.
+
+## App 1.0.8 · 2026-12-12
+
+- Se acabaron las pausas con «Cargando…» en medio del canal. La TV en vivo guarda ahora medio minuto de señal por delante (antes, un segundo), así los baches del proveedor o del WiFi de la casa no se ven. Medido en un canal real: la señal llega a tirones, de 0,1 a 11,5 Mbps de un segundo a otro.
+- Cuando se queda sin datos, espera a tener colchón antes de seguir, en vez de arrancar y pararse cada dos por tres.
+- El cartel «Cargando…» solo sale cuando la imagen está parada de verdad, no encima de un canal que se está viendo bien.
 
 ## App 1.0.7 · 2026-12-12
 

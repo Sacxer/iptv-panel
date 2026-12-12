@@ -21,8 +21,20 @@ import servers from './servers.js';
 import reminders from './reminders.js';
 import { authRouter, systemRouter } from './system.js';
 import users from './users.js';
+import { limpiarCatalogo } from '../../lib/catalogo-cache.js';
 
 const router = Router();
+
+// Cualquier cambio desde el panel (canales, categorías, paquetes…) deja sin valor lo que se tenga
+// guardado del catálogo, para que los clientes lo vean al momento y no al rato.
+router.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) limpiarCatalogo();
+    });
+  }
+  next();
+});
 
 router.use('/auth', authRouter);
 router.use(backupPublicRouter); // enlaces de descarga firmados
