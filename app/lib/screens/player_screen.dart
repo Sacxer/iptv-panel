@@ -152,16 +152,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     WakelockPlus.enable().catchError((Object _) {});
     _enterFullscreen();
 
+    // La TV en vivo no se puede adelantar, así que guardar mucho por delante solo retrasa el
+    // arranque: con poca memoria intermedia el canal entra antes. Las películas sí la aprovechan.
     _player = Player(
-      configuration: const PlayerConfiguration(
+      configuration: PlayerConfiguration(
         title: AppConfig.appName,
-        bufferSize: 48 * 1024 * 1024,
+        bufferSize: _isLive ? 8 * 1024 * 1024 : 48 * 1024 * 1024,
       ),
     );
     final platform = _player.platform;
     if (platform is NativePlayer) {
       platform.setProperty('network-timeout', '20').catchError((Object _) {});
       platform.setProperty('user-agent', Device.userAgent).catchError((Object _) {});
+      if (_isLive) {
+        // Sin esto el reproductor analiza varios segundos de señal antes de pintar la primera
+        // imagen: es la mayor parte de la espera al cambiar de canal.
+        platform.setProperty('demuxer-lavf-analyzeduration', '1').catchError((Object _) {});
+        platform.setProperty('demuxer-lavf-probesize', '1000000').catchError((Object _) {});
+      }
     }
     _video = VideoController(_player);
 

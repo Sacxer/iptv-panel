@@ -135,6 +135,7 @@ export async function serializeStreams(rows) {
     health_status: s.health_status || 'unknown',
     health_checked_at: intOrNull(s.health_checked_at),
     health_ms: intOrNull(s.health_ms),
+    health_mbps: s.health_mbps === null || s.health_mbps === undefined ? null : Number(s.health_mbps),
     health_error: s.health_error || null,
     health_down_since: intOrNull(s.health_down_since),
     epg_match_score: intOrNull(s.epg_match_score),

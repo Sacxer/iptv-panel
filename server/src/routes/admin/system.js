@@ -313,6 +313,14 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
   if (body.stream_check_timeout_seconds !== undefined) {
     patch.stream_check_timeout_seconds = clamp(body.stream_check_timeout_seconds, 2, 60, 8);
   }
+  // Segundos que se escucha cada canal para medir su calidad (0 = no medir) y a partir de cuántos Mbps se avisa.
+  if (body.stream_check_measure_seconds !== undefined) {
+    patch.stream_check_measure_seconds = clamp(body.stream_check_measure_seconds, 0, 15, 4);
+  }
+  if (body.stream_low_mbps !== undefined) {
+    const n = Number(body.stream_low_mbps);
+    patch.stream_low_mbps = Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) / 100 : 1;
+  }
   if (body.xtream_db && typeof body.xtream_db === 'object') {
     const x = body.xtream_db;
     patch.xtream_db = {};

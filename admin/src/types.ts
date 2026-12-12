@@ -231,6 +231,8 @@ export interface Stream {
   health_status?: HealthStatus;
   health_checked_at?: number | null;
   health_ms?: number | null;
+  /** Calidad medida en la última revisión (Mbps que entrega el origen). */
+  health_mbps?: number | null;
   health_error?: string | null;
   health_down_since?: number | null;
   delivery_mode?: DeliveryMode;
@@ -249,6 +251,8 @@ export interface HealthCounts {
   offline: number;
   unknown: number;
   total: number;
+  /** De los que están en línea, cuántos entregan menos de lo necesario (se ven a tirones). */
+  low?: number;
 }
 
 export interface StreamCheckRun {
@@ -314,7 +318,8 @@ export interface StreamListParams {
   category_id?: number | '';
   search?: string;
   enabled?: 'true' | 'false' | '';
-  health?: HealthStatus | '';
+  /** 'low': responden pero entregan menos de lo necesario (se ven a tirones). */
+  health?: HealthStatus | 'low' | '';
   package_id?: number | '';
   delivery_mode?: DeliveryMode | '';
   server_id?: number | '';
@@ -606,6 +611,8 @@ export interface Settings {
   stream_check_batch: number;
   stream_check_concurrency: number;
   stream_check_timeout_seconds: number;
+  stream_check_measure_seconds: number;
+  stream_low_mbps: number;
   cut_mode?: CutMode;
   notices_carousel_enabled?: boolean;
   notices_carousel_seconds?: number;

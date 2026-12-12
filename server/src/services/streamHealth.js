@@ -35,46 +35,121 @@ function errorText(err) {
   return (err?.message || 'Error desconocido').slice(0, 200);
 }
 
+/** Lee el cuerpo durante `ms` y devuelve cuántos bytes llegaron. */
+async function leerDurante(res, ms) {
+  const reader = res.body?.getReader();
+  if (!reader) return { bytes: 0, primero: null, segundos: 0 };
+  const inicio = Date.now();
+  let bytes = 0;
+  let primero = null;
+  try {
+    while (Date.now() - inicio < ms) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value?.length) {
+        if (primero === null) primero = Buffer.from(value.subarray(0, 512));
+        bytes += value.length;
+      }
+    }
+  } catch { /* el origen cortó: nos quedamos con lo recibido */ }
+  reader.cancel().catch(() => {});
+  return { bytes, primero, segundos: (Date.now() - inicio) / 1000 };
+}
+
+const lineas = (texto) => texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+/** De una lista HLS maestra saca la variante; de una normal, los trozos con su duración. */
+function leerHls(texto, base) {
+  const l = lineas(texto);
+  for (let i = 0; i < l.length; i++) {
+    if (l[i].startsWith('#EXT-X-STREAM-INF') && l[i + 1] && !l[i + 1].startsWith('#')) {
+      return { variante: new URL(l[i + 1], base).toString() };
+    }
+  }
+  const trozos = [];
+  for (let i = 0; i < l.length; i++) {
+    const m = /^#EXTINF:([\d.]+)/.exec(l[i]);
+    if (m && l[i + 1] && !l[i + 1].startsWith('#')) {
+      trozos.push({ url: new URL(l[i + 1], base).toString(), segundos: Number(m[1]) || 0 });
+    }
+  }
+  return { trozos };
+}
+
+/** Mide la calidad de un canal HLS bajando trozos reales. Devuelve los Mbps o null. */
+async function medirHls(texto, url, headers, timeoutMs, measureMs) {
+  let lista = leerHls(texto, url);
+  let base = url;
+  if (lista.variante) {
+    base = lista.variante;
+    const r = await fetch(base, { headers, signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
+    if (!r.ok) return null;
+    lista = leerHls(await r.text(), base);
+  }
+  if (!lista.trozos?.length) return null;
+  const inicio = Date.now();
+  let bytes = 0;
+  let segundosVideo = 0;
+  for (const trozo of lista.trozos.slice(-3)) {
+    if (Date.now() - inicio > measureMs) break;
+    const r = await fetch(trozo.url, { headers, signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' })
+      .catch(() => null);
+    if (!r?.ok) continue;
+    bytes += (await r.arrayBuffer().catch(() => new ArrayBuffer(0))).byteLength;
+    segundosVideo += trozo.segundos;
+  }
+  if (!bytes || segundosVideo <= 0) return null;
+  return Number((bytes * 8 / 1e6 / segundosVideo).toFixed(2));
+}
+
 /**
  * Comprueba que una URL entregue contenido reproducible leyendo solo los primeros bytes.
- * Devuelve { ok, ms, error }.
+ * Con `measureMs` además mide la calidad real (Mbps) que entrega el origen.
+ * Devuelve { ok, ms, error, mbps }.
  */
-export async function probeUrl(url, { timeoutMs = 8000, vod = false } = {}) {
+export async function probeUrl(url, { timeoutMs = 8000, vod = false, measureMs = 0 } = {}) {
   const started = Date.now();
-  const signal = AbortSignal.timeout(timeoutMs);
+  const signal = AbortSignal.timeout(Math.max(timeoutMs, measureMs + timeoutMs));
   try {
     const headers = { 'User-Agent': UA };
     if (vod) headers.Range = 'bytes=0-4095';
     const res = await fetch(url, { headers, signal, redirect: 'follow' });
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
-      return { ok: false, ms: Date.now() - started, error: `HTTP ${res.status}` };
+      return { ok: false, ms: Date.now() - started, error: `HTTP ${res.status}`, mbps: null };
     }
     const type = (res.headers.get('content-type') || '').toLowerCase();
-    const isPlaylist = /\.m3u8(\?|$)/i.test(url) || type.includes('mpegurl');
-    const reader = res.body?.getReader();
-    if (!reader) return { ok: false, ms: Date.now() - started, error: 'Respuesta vacía' };
-    const { value } = await reader.read();
-    reader.cancel().catch(() => {});
-    if (!value || !value.length) return { ok: false, ms: Date.now() - started, error: 'Respuesta vacía' };
-    const head = Buffer.from(value.subarray(0, 512)).toString('utf8');
-    if (isPlaylist && !head.includes('#EXTM3U')) return { ok: false, ms: Date.now() - started, error: 'Lista HLS inválida' };
-    if (!isPlaylist && type.includes('text/html')) return { ok: false, ms: Date.now() - started, error: 'El origen devolvió una página web, no video' };
-    return { ok: true, ms: Date.now() - started, error: null };
+    const isPlaylist = /\.m3u8(\?|$)/i.test(res.url || url) || type.includes('mpegurl');
+    if (isPlaylist) {
+      const texto = await res.text();
+      if (!texto.includes('#EXTM3U')) return { ok: false, ms: Date.now() - started, error: 'Lista HLS inválida', mbps: null };
+      const mbps = measureMs > 0 && !vod
+        ? await medirHls(texto, res.url || url, headers, timeoutMs, measureMs).catch(() => null)
+        : null;
+      return { ok: true, ms: Date.now() - started, error: null, mbps };
+    }
+    const { bytes, primero, segundos } = await leerDurante(res, measureMs > 0 && !vod ? measureMs : 1);
+    if (!bytes || !primero) return { ok: false, ms: Date.now() - started, error: 'Respuesta vacía', mbps: null };
+    if (type.includes('text/html')) {
+      return { ok: false, ms: Date.now() - started, error: 'El origen devolvió una página web, no video', mbps: null };
+    }
+    // Un canal en vivo llega al ritmo del video, así que los bytes por segundo son su calidad real.
+    const mbps = measureMs > 0 && !vod && segundos >= 1 ? Number((bytes * 8 / 1e6 / segundos).toFixed(2)) : null;
+    return { ok: true, ms: Date.now() - started, error: null, mbps };
   } catch (err) {
-    return { ok: false, ms: Date.now() - started, error: errorText(err) };
+    return { ok: false, ms: Date.now() - started, error: errorText(err), mbps: null };
   }
 }
 
-async function checkStream(stream, timeoutMs) {
+async function checkStream(stream, timeoutMs, measureMs) {
   const urls = [stream.source_url, ...(parseJson(stream.backup_urls, []) || [])].filter(Boolean);
-  if (!urls.length) return { status: 'unknown', ms: null, error: 'Sin URL de origen' };
+  if (!urls.length) return { status: 'unknown', ms: null, error: 'Sin URL de origen', mbps: null };
   let last = null;
   for (const url of urls) {
-    last = await probeUrl(url, { timeoutMs, vod: stream.type !== 'live' });
-    if (last.ok) return { status: 'online', ms: last.ms, error: null };
+    last = await probeUrl(url, { timeoutMs, vod: stream.type !== 'live', measureMs });
+    if (last.ok) return { status: 'online', ms: last.ms, error: null, mbps: last.mbps };
   }
-  return { status: 'offline', ms: last.ms, error: last.error };
+  return { status: 'offline', ms: last.ms, error: last.error, mbps: null };
 }
 
 /** Ejecuta la revisión. Sin `ids`, revisa primero los que llevan más tiempo sin comprobarse. */
@@ -99,6 +174,8 @@ export async function runHealthCheck({ ids = null, types = ['live', 'movie'], li
   state.progress = { total: streams.length, done: 0, online: 0, offline: 0 };
   const timeoutMs = Math.max(2, Number(settings.stream_check_timeout_seconds) || 8) * 1000;
   const concurrency = Math.max(1, Math.min(50, Number(settings.stream_check_concurrency) || 10));
+  // Segundos que se queda escuchando cada canal para medir su calidad (0 = no medir).
+  const measureMs = Math.max(0, Math.min(15, Number(settings.stream_check_measure_seconds ?? 4))) * 1000;
   const results = [];
 
   try {
@@ -106,12 +183,13 @@ export async function runHealthCheck({ ids = null, types = ['live', 'movie'], li
     const worker = async () => {
       while (index < streams.length) {
         const stream = streams[index++];
-        const r = await checkStream(stream, timeoutMs);
+        const r = await checkStream(stream, timeoutMs, measureMs);
         const t = now();
         await db('streams').where({ id: stream.id }).update({
           health_status: r.status,
           health_checked_at: t,
           health_ms: r.ms,
+          ...(r.mbps !== undefined ? { health_mbps: r.mbps } : {}),
           health_error: r.error ? r.error.slice(0, 255) : null,
           health_fail_count: r.status === 'offline' ? Number(stream.health_fail_count || 0) + 1 : 0,
           ...(r.status === 'offline' && stream.health_status !== 'offline' ? { health_down_since: t } : {}),
@@ -136,14 +214,23 @@ export async function healthSummary() {
   const rows = await db('streams').whereIn('type', ['live', 'movie']).where('enabled', true)
     .groupBy('type', 'health_status').select('type', 'health_status').count({ c: '*' });
   const summary = {
-    live: { online: 0, offline: 0, unknown: 0, total: 0 },
-    movie: { online: 0, offline: 0, unknown: 0, total: 0 },
+    live: { online: 0, offline: 0, unknown: 0, total: 0, low: 0 },
+    movie: { online: 0, offline: 0, unknown: 0, total: 0, low: 0 },
   };
   for (const r of rows) {
     const bucket = summary[r.type];
     const key = ['online', 'offline'].includes(r.health_status) ? r.health_status : 'unknown';
     bucket[key] += Number(r.c);
     bucket.total += Number(r.c);
+  }
+  // Canales que responden pero entregan menos de lo que necesita el reproductor: se ven a tirones.
+  const settings = await getSettings().catch(() => ({}));
+  const minimo = Number(settings.stream_low_mbps ?? 1);
+  if (minimo > 0) {
+    const bajos = await db('streams').whereIn('type', ['live', 'movie']).where('enabled', true)
+      .where('health_status', 'online').whereNotNull('health_mbps').where('health_mbps', '<', minimo)
+      .groupBy('type').select('type').count({ c: '*' });
+    for (const r of bajos) if (summary[r.type]) summary[r.type].low = Number(r.c);
   }
   return summary;
 }

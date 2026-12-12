@@ -230,6 +230,12 @@ router.get('/streams', async (req, res) => {
     q.whereIn('id', db('package_streams').where('package_id', int(req.query.package_id, 0)).select('stream_id'));
   }
   if (['online', 'offline', 'unknown'].includes(req.query.health)) q.where('health_status', req.query.health);
+  // 'low': responden, pero entregan menos de lo que necesita el reproductor (se ven a tirones).
+  if (req.query.health === 'low') {
+    const settings = await getSettings();
+    q.where('health_status', 'online').whereNotNull('health_mbps')
+      .where('health_mbps', '<', Math.max(0, Number(settings.stream_low_mbps ?? 1)));
+  }
   if (DELIVERY_MODES.includes(req.query.delivery_mode)) q.where('delivery_mode', req.query.delivery_mode);
   if (req.query.server_id) q.whereIn('id', db('stream_servers').where('server_id', int(req.query.server_id, 0)).select('stream_id'));
   if (req.query.source) q.where('source', String(req.query.source));

@@ -73,6 +73,13 @@ class Storage {
   // ---------- Actualizaciones ("Más tarde") ----------
 
   int? updateSnoozedUntil(String key) => _prefs.getInt('update_snooze_$key');
+
+  /// Si ya se intentó instalar esa versión con root (y no funcionó, porque si funciona la app
+  /// queda actualizada): evita repetir el intento en bucle.
+  bool rootUpdateTried(int versionCode) =>
+      _prefs.getBool('update_root_$versionCode') ?? false;
+  Future<void> setRootUpdateTried(int versionCode) =>
+      _prefs.setBool('update_root_$versionCode', true);
   Future<void> setUpdateSnoozedUntil(String key, int epochMs) =>
       _prefs.setInt('update_snooze_$key', epochMs);
 

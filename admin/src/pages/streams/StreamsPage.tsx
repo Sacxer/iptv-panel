@@ -35,8 +35,8 @@ export function StreamsPage({ type }: { type: StreamType }) {
   const [enabled, setEnabled] = useState<'' | 'true' | 'false'>('');
   const [params, setParams] = useSearchParams();
   const urlHealth = params.get('health');
-  const [health, setHealthState] = useState<HealthStatus | ''>(
-    urlHealth === 'online' || urlHealth === 'offline' || urlHealth === 'unknown' ? urlHealth : '',
+  const [health, setHealthState] = useState<HealthFilter>(
+    urlHealth === 'online' || urlHealth === 'offline' || urlHealth === 'unknown' || urlHealth === 'low' ? urlHealth : '',
   );
   const [checkingRows, setCheckingRows] = useState<Set<number>>(new Set());
   const [checkingBulk, setCheckingBulk] = useState(false);
@@ -61,7 +61,7 @@ export function StreamsPage({ type }: { type: StreamType }) {
 
   useEffect(() => setPage(1), [debounced, categoryId, enabled, health, packageId, watching, deliveryFilter, serverFilter, sourceFilter, limit]);
 
-  const setHealth = (value: HealthStatus | '') => {
+  const setHealth = (value: HealthFilter) => {
     setHealthState(value);
     const next = new URLSearchParams(params);
     if (value) next.set('health', value);
@@ -385,6 +385,7 @@ export function StreamsPage({ type }: { type: StreamType }) {
           options={[
             { value: '', label: 'Todas las fuentes' },
             { value: 'online', label: 'En línea' },
+            { value: 'low', label: 'Calidad baja' },
             { value: 'offline', label: 'Caídos' },
             { value: 'unknown', label: 'Sin revisar' },
           ]}
@@ -628,6 +629,12 @@ function BulkPickModal({
   );
 }
 
+/** Filtro de la lista: además de los estados, 'low' son los que responden pero llegan flojos. */
+type HealthFilter = HealthStatus | 'low' | '';
+
+/** Por debajo de esto un canal se ve a tirones aunque el origen responda. */
+const LOW_MBPS = 1;
+
 function HealthCell({ stream, checking }: { stream: Stream; checking: boolean }) {
   if (checking) {
     return (
@@ -641,12 +648,30 @@ function HealthCell({ stream, checking }: { stream: Stream; checking: boolean })
   const status = stream.health_status ?? 'unknown';
   const checked = stream.health_checked_at ? `Revisado ${timeAgo(stream.health_checked_at)} (${formatDateTime(stream.health_checked_at)})` : 'Nunca revisado';
   if (status === 'online') {
+    const mbps = stream.health_mbps;
+    // Un canal puede responder y aun así llegar con tan pocos datos que se ve a tirones.
+    const flojo = typeof mbps === 'number' && mbps > 0 && mbps < LOW_MBPS;
     return (
-      <span className="health-cell" title={checked}>
-        <Badge tone="green" dot>
-          En línea
-        </Badge>
-        {stream.health_ms !== null && stream.health_ms !== undefined && <span className="health-sub">{formatNumber(stream.health_ms)} ms</span>}
+      <span
+        className="health-cell"
+        title={typeof mbps === 'number' ? `El origen entrega ${mbps.toFixed(2)} Mbps\n${checked}` : checked}
+      >
+        {flojo ? (
+          <Badge tone="amber" dot>
+            Calidad baja
+          </Badge>
+        ) : (
+          <Badge tone="green" dot>
+            En línea
+          </Badge>
+        )}
+        <span className="health-sub">
+          {typeof mbps === 'number' && mbps > 0
+            ? `${mbps.toFixed(2)} Mbps`
+            : stream.health_ms !== null && stream.health_ms !== undefined
+              ? `${formatNumber(stream.health_ms)} ms`
+              : ''}
+        </span>
       </span>
     );
   }

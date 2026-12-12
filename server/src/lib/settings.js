@@ -40,6 +40,8 @@ export const DEFAULT_SETTINGS = {
   stream_check_batch: 500,
   stream_check_concurrency: 10,
   stream_check_timeout_seconds: 8,
+  stream_check_measure_seconds: 4,
+  stream_low_mbps: 1,
   // Cortes: manual (solo portal) | external (clientes vinculados los controla la plataforma) | both
   cut_mode: 'manual',
   billing_integration: {

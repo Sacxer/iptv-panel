@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../models/profile.dart';
+import '../services/apk_downloader.dart';
 import '../services/apk_installer.dart';
 import '../services/app_update.dart';
 import '../services/device.dart';
@@ -50,6 +51,9 @@ class AppUpdateController extends ChangeNotifier with WidgetsBindingObserver {
   final AppUpdateChecker checker;
   final ApkInstaller installer;
 
+  /// Solo para las pruebas: así se puede sustituir la descarga.
+  final ApkDownloader? downloader;
+
   AppUpdateController({
     required this.storage,
     required this.profiles,
@@ -57,6 +61,7 @@ class AppUpdateController extends ChangeNotifier with WidgetsBindingObserver {
     required this.navigatorKey,
     AppUpdateChecker? checker,
     this.installer = const ApkInstaller(),
+    this.downloader,
   }) : checker = checker ??
             AppUpdateChecker(
               api: AppUpdateApi(headers: Device.headers),
@@ -76,6 +81,9 @@ class AppUpdateController extends ChangeNotifier with WidgetsBindingObserver {
   bool _pendingPrompt = false;
   bool _pendingBlock = false;
   bool _promptOpen = false;
+  // Actualización sin avisos (equipos con root): versión ya intentada en esta sesión y si va en curso.
+  int? _silenciosaProbada;
+  bool _silenciosaEnCurso = false;
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   Timer? _startupTimer;
   Timer? _periodic;
@@ -208,6 +216,38 @@ class AppUpdateController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Actualiza sin que nadie toque la pantalla, en los equipos que dan root (los TV box).
+  /// Devuelve `true` si la instalación quedó lanzada; `false` para seguir por el camino normal.
+  @visibleForTesting
+  Future<bool> actualizarEnSilencio(AppUpdateInfo info) async {
+    final version = info.release.versionCode;
+    if (storage.rootUpdateTried(version)) return false;
+    if (!await installer.hasRoot()) return false;
+    try {
+      final dir = await installer.updatesDir();
+      final nombre = 'iptv-player-$version.apk';
+      final descargador = downloader ?? ApkDownloader(headers: Device.headers);
+      await descargador.removeOtherDownloads(dir, nombre);
+      // download() verifica el sha256 y borra el archivo si no coincide.
+      final apk = await descargador.download(
+        uri: info.downloadUri,
+        targetPath: '$dir${Platform.pathSeparator}$nombre',
+        sha256: info.file.sha256,
+        expectedSize: info.file.size,
+      );
+      // Se anota antes de instalar: si algo sale mal, la próxima vez se ofrece a la manera normal
+      // en vez de reintentar en bucle.
+      await storage.setRootUpdateTried(version);
+      return await installer.installWithRoot(
+        apk.path,
+        packageName: Device.packageName.isNotEmpty ? Device.packageName : 'com.iptvplayer.app',
+        activity: 'com.iptvplayer.iptv_player.MainActivity',
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   void openUpdateScreen(AppUpdateInfo info) {
     navigatorKey.currentState?.push(MaterialPageRoute(
       builder: (_) => AppUpdateScreen(
@@ -230,6 +270,16 @@ class AppUpdateController extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || !_idle) return;
     final info = available;
     if (info == null) return;
+    if (_silenciosaEnCurso) return;
+    if ((_pendingBlock || _pendingPrompt) && _silenciosaProbada != info.release.versionCode) {
+      _silenciosaProbada = info.release.versionCode;
+      _silenciosaEnCurso = true;
+      unawaited(actualizarEnSilencio(info).then((_) {
+        _silenciosaEnCurso = false;
+        if (!_disposed) _onConditionsChanged();
+      }));
+      return;
+    }
     if (_pendingBlock && info.mandatory) {
       _pendingBlock = false;
       if (!blocking) {

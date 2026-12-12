@@ -70,6 +70,8 @@ interface FormState {
   stream_check_batch: string;
   stream_check_concurrency: string;
   stream_check_timeout_seconds: string;
+  stream_check_measure_seconds: string;
+  stream_low_mbps: string;
 }
 
 type Errors = Partial<Record<keyof FormState, string>>;
@@ -117,6 +119,8 @@ export function SettingsPage() {
       stream_check_batch: String(s.stream_check_batch ?? 500),
       stream_check_concurrency: String(s.stream_check_concurrency ?? 10),
       stream_check_timeout_seconds: String(s.stream_check_timeout_seconds ?? 8),
+      stream_check_measure_seconds: String(s.stream_check_measure_seconds ?? 4),
+      stream_low_mbps: String(s.stream_low_mbps ?? 1),
     });
   }, [settings.data]);
 
@@ -156,6 +160,10 @@ export function SettingsPage() {
     if (!Number.isInteger(scConc) || scConc < 1 || scConc > 100) e.stream_check_concurrency = 'Entre 1 y 100';
     const scTimeout = Number(form.stream_check_timeout_seconds);
     if (!Number.isInteger(scTimeout) || scTimeout < 1 || scTimeout > 120) e.stream_check_timeout_seconds = 'Entre 1 y 120 segundos';
+    const scMedir = Number(form.stream_check_measure_seconds);
+    if (!Number.isInteger(scMedir) || scMedir < 0 || scMedir > 15) e.stream_check_measure_seconds = 'Entre 0 y 15 segundos (0 = no medir)';
+    const scBajo = Number(form.stream_low_mbps);
+    if (!(scBajo >= 0) || scBajo > 50) e.stream_low_mbps = 'Entre 0 y 50 Mbps';
     setErrors(e);
     if (Object.keys(e).length) {
       toast.error('Revisa los campos marcados en rojo');
@@ -185,6 +193,8 @@ export function SettingsPage() {
       stream_check_batch: scBatch,
       stream_check_concurrency: scConc,
       stream_check_timeout_seconds: scTimeout,
+      stream_check_measure_seconds: scMedir,
+      stream_low_mbps: scBajo,
     };
     try {
       const updated = await api.settings.update(body);
@@ -437,6 +447,35 @@ export function SettingsPage() {
                 max={120}
                 value={form.stream_check_timeout_seconds}
                 onChange={(e) => set('stream_check_timeout_seconds', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Medir la calidad (segundos por canal)"
+              hint="Escucha ese rato cada canal en vivo para saber cuántos Mbps entrega de verdad. 0 = solo comprobar que responde."
+              error={errors.stream_check_measure_seconds}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={0}
+                max={15}
+                value={form.stream_check_measure_seconds}
+                onChange={(e) => set('stream_check_measure_seconds', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Avisar por debajo de (Mbps)"
+              hint="Un canal que entregue menos que esto se marca como «Calidad baja»: responde, pero se ve a tirones."
+              error={errors.stream_low_mbps}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={0}
+                max={50}
+                step={0.1}
+                value={form.stream_low_mbps}
+                onChange={(e) => set('stream_low_mbps', e.target.value)}
               />
             </FormField>
           </div>

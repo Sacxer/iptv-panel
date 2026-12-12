@@ -771,6 +771,21 @@ const migrations = {
       });
     },
   },
+
+  '017_stream_quality': {
+    // La revisión de canales ahora mide cuántos megabits por segundo entrega el origen, no solo si responde.
+    // Así se distingue un canal que se ve bien de uno que responde pero llega con tan pocos datos que se arrastra.
+    async up(knex) {
+      await knex.schema.alterTable('streams', (t) => {
+        t.float('health_mbps').nullable();
+      });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('streams', (t) => {
+        t.dropColumn('health_mbps');
+      });
+    },
+  },
 };
 
 export const migrationSource = {

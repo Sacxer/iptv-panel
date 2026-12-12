@@ -22,12 +22,14 @@ interface Props {
 export function ContentHealthPanel({ type, counts, offline, running, progress, lastResult, canCheck, starting, onCheck, className = '' }: Props) {
   const isLive = type === 'live';
   const base = isLive ? '/canales' : '/peliculas';
-  const c = counts ?? { online: 0, offline: 0, unknown: 0, total: 0 };
+  const c = counts ?? { online: 0, offline: 0, unknown: 0, total: 0, low: 0 };
+  const flojos = c.low ?? 0;
   const labels = isLive
     ? { online: 'En línea', offline: 'Caídos', unknown: 'Sin revisar' }
     : { online: 'Funcionando', offline: 'Con fallas', unknown: 'Sin revisar' };
   const segments: DonutSegment[] = [
-    { key: 'online', label: labels.online, value: c.online, tone: 'green' },
+    { key: 'online', label: labels.online, value: Math.max(0, c.online - flojos), tone: 'green' },
+    ...(flojos > 0 ? [{ key: 'low', label: 'Calidad baja', value: flojos, tone: 'amber' as const }] : []),
     { key: 'offline', label: labels.offline, value: c.offline, tone: 'red' },
     { key: 'unknown', label: labels.unknown, value: c.unknown, tone: 'gray' },
   ];

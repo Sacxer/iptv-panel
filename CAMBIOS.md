@@ -5,6 +5,21 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.5.0 · 2026-12-12
+- La revisión de canales ahora **mide la calidad**: escucha unos segundos cada canal en vivo y guarda
+  cuántos Mbps entrega de verdad el origen (en HLS baja trozos reales). Un canal que responde pero llega
+  con muy pocos datos ya no aparece como «En línea»: se marca **«Calidad baja»**, con su cifra en Mbps,
+  y hay un filtro nuevo para verlos todos juntos. El resumen del panel los separa del resto.
+- En *Ajustes* se puede elegir cuántos segundos se mide cada canal (0 = no medir) y a partir de cuántos
+  Mbps avisar.
+
+## App 1.0.6 · 2026-12-12
+- La TV en vivo arranca antes al cambiar de canal. Se bajó la memoria intermedia (que para el directo solo
+  retrasaba la imagen) y se acortó el análisis previo de la señal. Las películas siguen igual.
+- En los equipos que dan root la actualización **se instala sola**, sin que nadie tenga que aceptar nada en
+  la pantalla del televisor. Se descarga, se verifica el sha256, se instala y la app vuelve a abrirse. Si el
+  equipo no da root, o si falla una vez, se sigue ofreciendo como siempre.
+
 ## 1.4.2 · 2026-12-12
 - El panel no deja pedir la instalación del agente en un equipo con una app anterior a la 1.0.5: avisa qué
   versión tiene y que hay que actualizarla. Antes la tarea se entregaba, la app vieja no la entendía y el
