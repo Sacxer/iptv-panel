@@ -5,6 +5,13 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.7.0 · 2026-12-12
+
+- **Relé compartido**: el portal baja **una sola copia** del canal y se la reparte a todos los que lo estén viendo. Es para los canales que vienen de fuera: antes, diez clientes viendo el mismo canal abrían diez conexiones a internet y se bajaban diez copias; ahora es una sola, vean diez o vean quinientos. Se activa canal por canal en *Entrega → Relé compartido*.
+- El relé guarda los últimos segundos, así que quien pone el canal después arranca al instante y con imagen limpia; si un cliente no da abasto se le corta solo a él sin frenar a los demás; si el proveedor se cae, reconecta solo; y al quedarse sin espectadores sigue encendido medio minuto por si alguien vuelve.
+- Ajustes nuevos: cuánto se guarda por delante, a partir de qué atraso se corta a un cliente y cuánto sigue encendido un canal sin nadie viéndolo.
+- Aviso: en este modo el video pasa por el servidor del portal, así que hay que tenerle ojo al ancho de banda de su tarjeta de red. Para canales que ya están en la red local sigue siendo mejor la redirección de siempre.
+
 ## 1.6.0 · 2026-12-12
 
 - El portal entrega el catálogo (canales, categorías, películas y la lista M3U) comprimido y ya armado. Antes lo construía entero para cada cliente: con 20 apps pidiéndolo a la vez tardaba 251 ms cada una; ahora se arma una sola vez y se reparte. La lista también viaja comprimida, unas cinco veces más liviana, y si el cliente ya la tiene igual se le contesta «no ha cambiado» sin mandar nada.

@@ -437,6 +437,15 @@ h4 {
   margin-bottom: 16px;
 }
 
+/* Subtítulo dentro de una tarjeta, para separar bloques de ajustes. */
+.section-subtitle {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
 .subcard {
   background: var(--surface-2);
   border: 1px solid var(--border);

@@ -321,6 +321,10 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
     const n = Number(body.stream_low_mbps);
     patch.stream_low_mbps = Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) / 100 : 1;
   }
+  // Relé compartido: una sola copia del canal para todos los que lo ven.
+  if (body.relay_buffer_mb !== undefined) patch.relay_buffer_mb = clamp(body.relay_buffer_mb, 1, 64, 2);
+  if (body.relay_max_backlog_mb !== undefined) patch.relay_max_backlog_mb = clamp(body.relay_max_backlog_mb, 1, 64, 8);
+  if (body.relay_linger_seconds !== undefined) patch.relay_linger_seconds = clamp(body.relay_linger_seconds, 0, 600, 30);
   if (body.xtream_db && typeof body.xtream_db === 'object') {
     const x = body.xtream_db;
     patch.xtream_db = {};

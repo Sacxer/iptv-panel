@@ -246,6 +246,7 @@ export const FREE_HINT = 'No le afecta el corte';
 export const DELIVERY_MODE: Record<DeliveryMode, { label: string; short: string; tone: Tone }> = {
   default: { label: 'Predeterminado (según Ajustes)', short: 'Predeterminado', tone: 'gray' },
   direct: { label: 'Directo (direct source)', short: 'Directo', tone: 'blue' },
+  relay: { label: 'Relé compartido (una sola copia)', short: 'Relé', tone: 'green' },
   restream: { label: 'Reenvío por servidor', short: 'Reenvío', tone: 'purple' },
   transcode: { label: 'Transcodificar', short: 'Transcodificado', tone: 'orange' },
 };

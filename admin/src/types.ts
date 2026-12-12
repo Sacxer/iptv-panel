@@ -613,6 +613,9 @@ export interface Settings {
   stream_check_timeout_seconds: number;
   stream_check_measure_seconds: number;
   stream_low_mbps: number;
+  relay_buffer_mb: number;
+  relay_max_backlog_mb: number;
+  relay_linger_seconds: number;
   cut_mode?: CutMode;
   notices_carousel_enabled?: boolean;
   notices_carousel_seconds?: number;
@@ -1313,7 +1316,7 @@ export interface DeviceCheckResult {
 
 // ---------- Streaming: servidores, perfiles y Astra ----------
 
-export type DeliveryMode = 'default' | 'direct' | 'restream' | 'transcode';
+export type DeliveryMode = 'default' | 'direct' | 'relay' | 'restream' | 'transcode';
 export type ServerStatus = 'pending' | 'online' | 'offline' | 'disabled';
 
 export interface DeliveryValue {

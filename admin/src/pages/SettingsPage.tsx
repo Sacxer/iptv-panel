@@ -72,6 +72,9 @@ interface FormState {
   stream_check_timeout_seconds: string;
   stream_check_measure_seconds: string;
   stream_low_mbps: string;
+  relay_buffer_mb: string;
+  relay_max_backlog_mb: string;
+  relay_linger_seconds: string;
 }
 
 type Errors = Partial<Record<keyof FormState, string>>;
@@ -121,6 +124,9 @@ export function SettingsPage() {
       stream_check_timeout_seconds: String(s.stream_check_timeout_seconds ?? 8),
       stream_check_measure_seconds: String(s.stream_check_measure_seconds ?? 4),
       stream_low_mbps: String(s.stream_low_mbps ?? 1),
+      relay_buffer_mb: String(s.relay_buffer_mb ?? 2),
+      relay_max_backlog_mb: String(s.relay_max_backlog_mb ?? 8),
+      relay_linger_seconds: String(s.relay_linger_seconds ?? 30),
     });
   }, [settings.data]);
 
@@ -164,6 +170,12 @@ export function SettingsPage() {
     if (!Number.isInteger(scMedir) || scMedir < 0 || scMedir > 15) e.stream_check_measure_seconds = 'Entre 0 y 15 segundos (0 = no medir)';
     const scBajo = Number(form.stream_low_mbps);
     if (!(scBajo >= 0) || scBajo > 50) e.stream_low_mbps = 'Entre 0 y 50 Mbps';
+    const relBuf = Number(form.relay_buffer_mb);
+    if (!Number.isInteger(relBuf) || relBuf < 1 || relBuf > 64) e.relay_buffer_mb = 'Entre 1 y 64 MB';
+    const relAtraso = Number(form.relay_max_backlog_mb);
+    if (!Number.isInteger(relAtraso) || relAtraso < 1 || relAtraso > 64) e.relay_max_backlog_mb = 'Entre 1 y 64 MB';
+    const relEspera = Number(form.relay_linger_seconds);
+    if (!Number.isInteger(relEspera) || relEspera < 0 || relEspera > 600) e.relay_linger_seconds = 'Entre 0 y 600 segundos';
     setErrors(e);
     if (Object.keys(e).length) {
       toast.error('Revisa los campos marcados en rojo');
@@ -195,6 +207,9 @@ export function SettingsPage() {
       stream_check_timeout_seconds: scTimeout,
       stream_check_measure_seconds: scMedir,
       stream_low_mbps: scBajo,
+      relay_buffer_mb: relBuf,
+      relay_max_backlog_mb: relAtraso,
+      relay_linger_seconds: relEspera,
     };
     try {
       const updated = await api.settings.update(body);
@@ -476,6 +491,54 @@ export function SettingsPage() {
                 step={0.1}
                 value={form.stream_low_mbps}
                 onChange={(e) => set('stream_low_mbps', e.target.value)}
+              />
+            </FormField>
+          </div>
+          <h3 className="section-subtitle">Relé compartido</h3>
+          <p className="muted text-sm">
+            Para los canales marcados como «Relé compartido»: el portal baja una sola copia y la reparte a todos.
+          </p>
+          <div className="form-grid">
+            <FormField
+              label="Guardar por delante (MB)"
+              hint="Lo que se conserva para que quien pone el canal después arranque al instante."
+              error={errors.relay_buffer_mb}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={1}
+                max={64}
+                value={form.relay_buffer_mb}
+                onChange={(e) => set('relay_buffer_mb', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Cortar al cliente atrasado (MB)"
+              hint="Si un equipo no da abasto y acumula más que esto, se le corta a él solo, sin frenar a los demás."
+              error={errors.relay_max_backlog_mb}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={1}
+                max={64}
+                value={form.relay_max_backlog_mb}
+                onChange={(e) => set('relay_max_backlog_mb', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Seguir encendido sin público (segundos)"
+              hint="Evita reconectar con el proveedor cuando alguien cambia de canal y vuelve enseguida."
+              error={errors.relay_linger_seconds}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={0}
+                max={600}
+                value={form.relay_linger_seconds}
+                onChange={(e) => set('relay_linger_seconds', e.target.value)}
               />
             </FormField>
           </div>

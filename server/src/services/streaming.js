@@ -8,6 +8,7 @@ import {
 import { getSettings } from '../lib/settings.js';
 import { bool, now, parseJson } from '../lib/util.js';
 import { recordDeviceSeen } from './devices.js';
+import { serveFromRelay } from './relay.js';
 import {
   effectiveMode, pickServer, queueKill, signNodeToken,
 } from './nodes.js';
@@ -16,7 +17,7 @@ import {
 const activeProxies = new Map();
 
 /** Modos en los que el servidor sabe con exactitud cuándo el cliente cierra. */
-export const EXACT_MODES = ['proxy', 'node', 'app'];
+export const EXACT_MODES = ['proxy', 'relay', 'node', 'app'];
 
 export async function dropConnection(id) {
   const controller = activeProxies.get(id);
@@ -90,6 +91,9 @@ export async function serveStream(req, res, { kind, username, password, streamId
     else return deny(res, 503, 'No hay servidores de streaming disponibles para este canal');
   } else if (mode === 'direct') {
     delivery = 'redirect';
+  } else if (mode === 'relay' && !isHls) {
+    // Una sola copia del canal para todos: pensado para los que vienen de fuera.
+    delivery = 'relay';
   } else if (settings.stream_mode === 'xtream_upstream' && settings.xtream_upstream_url && stream.xtream_id) {
     delivery = 'xtream_upstream';
   } else if (settings.stream_mode === 'proxy' && !isHls) {
@@ -116,7 +120,7 @@ export async function serveStream(req, res, { kind, username, password, streamId
       stream_id: stream.id, stream_type: stream.type, last_seen_at: t, mode: delivery === 'node' ? 'node' : delivery,
       server_id: server?.id ?? null,
     };
-    if (same && !EXACT_MODES.includes(same.mode) && !['proxy', 'node'].includes(delivery)) {
+    if (same && !EXACT_MODES.includes(same.mode) && !['proxy', 'relay', 'node'].includes(delivery)) {
       await db('connections').where({ id: same.id }).update(row);
       connectionId = same.id;
     } else {
@@ -139,6 +143,13 @@ export async function serveStream(req, res, { kind, username, password, streamId
     const upstream = settings.xtream_upstream_url.replace(/\/+$/, '');
     const e = encodeURIComponent;
     return res.redirect(302, `${upstream}/${kind}/${e(username)}/${e(password)}/${stream.xtream_id}.${ext}`);
+  }
+  if (delivery === 'relay') {
+    if (isHead) {
+      res.status(200).type('video/mp2t').end();
+      return undefined;
+    }
+    return serveFromRelay(req, res, { streamId: stream.id, urls, settings });
   }
   if (delivery === 'proxy') {
     if (isHead) {

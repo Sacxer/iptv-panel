@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { ArrowDown, ArrowUp, Cpu, Radio, Settings2, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cpu, Radio, Settings2, Share2, Zap } from 'lucide-react';
 import type { DeliveryMode, DeliveryValue, StreamingServer, TranscodeProfile } from '../types';
 import { formatNumber } from '../utils/format';
 import { DELIVERY_MODE, SERVER_STATUS, TRANSCODE_HW } from '../utils/labels';
@@ -13,6 +13,12 @@ const MODE_INFO: Record<DeliveryMode, { icon: ReactElement; description: string 
   direct: {
     icon: <Zap size={18} />,
     description: 'El cliente se conecta directo a la fuente; no consume ancho de banda del servidor. Las conexiones solo se estiman.',
+  },
+  relay: {
+    icon: <Share2 size={18} />,
+    description:
+      'El portal baja una sola copia del canal y se la reparte a todos los que lo ven. Para canales que vienen de fuera: '
+      + 'diez personas viendo el mismo canal gastan una sola conexión de internet, no diez. Conexiones exactas.',
   },
   restream: {
     icon: <Radio size={18} />,
@@ -45,7 +51,10 @@ export function DeliveryBadge({
 }) {
   const m = mode ?? 'default';
   const meta = DELIVERY_MODE[m];
-  const icon = m === 'direct' ? <Zap size={12} /> : m === 'restream' ? <Radio size={12} /> : m === 'transcode' ? <Cpu size={12} /> : <Settings2 size={12} />;
+  const icon = m === 'direct' ? <Zap size={12} />
+    : m === 'relay' ? <Share2 size={12} />
+    : m === 'restream' ? <Radio size={12} />
+    : m === 'transcode' ? <Cpu size={12} /> : <Settings2 size={12} />;
   const title =
     m === 'restream' || m === 'transcode'
       ? servers && servers.length

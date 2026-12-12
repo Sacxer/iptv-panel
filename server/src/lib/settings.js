@@ -42,6 +42,10 @@ export const DEFAULT_SETTINGS = {
   stream_check_timeout_seconds: 8,
   stream_check_measure_seconds: 4,
   stream_low_mbps: 1,
+  // Relé compartido (una sola copia del canal para todos los que lo ven).
+  relay_buffer_mb: 2,            // lo que se guarda para que el que llega arranque enseguida
+  relay_max_backlog_mb: 8,       // a un cliente que no da abasto se le corta al pasar de aquí
+  relay_linger_seconds: 30,      // cuánto sigue encendido el canal sin nadie viéndolo
   // Cortes: manual (solo portal) | external (clientes vinculados los controla la plataforma) | both
   cut_mode: 'manual',
   billing_integration: {
