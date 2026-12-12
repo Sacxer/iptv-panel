@@ -5,6 +5,13 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## App 1.0.4 · 2026-12-11
+- TV box: los casilleros de texto ya se pueden usar con el control. Antes, al llegar al primer casillero se
+  abría solo el teclado y, al cerrarlo con Atrás, el control dejaba de responder: las flechas no salían del
+  casillero y el OK no volvía a abrir el teclado (solo lo abría ENTER, que los controles de TV box no envían).
+  Ahora las flechas siempre mueven entre casilleros, el OK abre el teclado y Atrás lo cierra sin perder el
+  sitio. Comprobado en un Amlogic con Android 7.1.2.
+
 ## 1.2.5 · 2026-12-11
 - Ubuntu 20.04: la base se compila con g++-10, que el instalador instala si hace falta (el compilador que trae
   el sistema no entiende C++20).

@@ -188,8 +188,17 @@ class EmptyView extends StatelessWidget {
   }
 }
 
-/// Campo de texto que permite salir con flechas arriba/abajo (D-pad).
-class TvTextField extends StatelessWidget {
+/// Campo de texto manejable con el control remoto de un TV box.
+///
+/// En un televisor no hay ratón ni teclado: el foco se mueve con las flechas y se entra con OK.
+/// Un `TextField` normal se traga las flechas (mueve el cursor dentro del texto), así que al
+/// llegar al primer campo ya no se puede salir de él. Además, el OK del control (DPAD_CENTER)
+/// no abre el teclado en pantalla; solo lo hace ENTER, que muchos controles no envían.
+///
+/// Por eso aquí hay dos focos: el de fuera, que es el que recorren las flechas, y el de dentro,
+/// que es el del texto y solo recibe el foco al pulsar OK. Al cerrar el teclado (Atrás) el foco
+/// vuelve al de fuera y las flechas siguen moviéndose entre controles.
+class TvTextField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
   final String? hint;
@@ -199,6 +208,8 @@ class TvTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+
+  /// Foco del campo (el de fuera): sirve para llevar el foco aquí desde otra parte.
   final FocusNode? focusNode;
   final Widget? prefixIcon;
   final Widget? suffix;
@@ -222,32 +233,156 @@ class TvTextField extends StatelessWidget {
   });
 
   @override
+  State<TvTextField> createState() => _TvTextFieldState();
+}
+
+class _TvTextFieldState extends State<TvTextField> {
+  /// Teclas que abren el teclado: OK del control, ENTER y el botón A de un mando.
+  static final _abrir = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.space,
+    LogicalKeyboardKey.gameButtonA,
+  };
+
+  FocusNode? _creado;
+  final FocusNode _texto =
+      FocusNode(debugLabel: 'campo-texto', skipTraversal: true);
+  bool _escribiendo = false;
+  bool _tecladoVisto = false;
+
+  FocusNode get _campo =>
+      widget.focusNode ?? (_creado ??= FocusNode(debugLabel: 'campo'));
+
+  @override
+  void initState() {
+    super.initState();
+    _texto.addListener(_cambioTexto);
+    _campo.addListener(_cambioCampo);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        // En televisor el foco se queda en el campo y el teclado lo abre el OK; con pantalla
+        // táctil se empieza a escribir directamente, como siempre.
+        if (Device.isTv) {
+          _campo.requestFocus();
+        } else {
+          _texto.requestFocus();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _texto.removeListener(_cambioTexto);
+    _campo.removeListener(_cambioCampo);
+    _texto.dispose();
+    _creado?.dispose();
+    super.dispose();
+  }
+
+  void _cambioTexto() {
+    if (!mounted) return;
+    setState(() {
+      _escribiendo = _texto.hasFocus;
+      if (!_escribiendo) _tecladoVisto = false;
+    });
+  }
+
+  void _cambioCampo() {
+    if (mounted) setState(() {});
+  }
+
+  /// Entra a escribir: pasa el foco al texto y abre el teclado en pantalla.
+  void _escribir() {
+    if (_escribiendo) return;
+    _texto.requestFocus();
+    SystemChannels.textInput.invokeMethod('TextInput.show');
+  }
+
+  /// Sale del texto sin salir del campo, para que las flechas vuelvan a mover el foco.
+  void _soltar() {
+    if (!_escribiendo) return;
+    _campo.requestFocus();
+  }
+
+  KeyEventResult _teclas(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!_escribiendo && _abrir.contains(e.logicalKey)) {
+      _escribir();
+      return KeyEventResult.handled;
+    }
+    // Si el teclado está cerrado y la flecha llega hasta aquí, se sale del texto y se sigue
+    // moviendo el foco en esa dirección.
+    if (_escribiendo) {
+      final direcciones = <LogicalKeyboardKey, TraversalDirection>{
+        LogicalKeyboardKey.arrowDown: TraversalDirection.down,
+        LogicalKeyboardKey.arrowUp: TraversalDirection.up,
+      };
+      final dir = direcciones[e.logicalKey];
+      if (dir != null) {
+        _soltar();
+        _campo.focusInDirection(dir);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Shortcuts(
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.arrowDown):
-            DirectionalFocusIntent(TraversalDirection.down),
-        SingleActivator(LogicalKeyboardKey.arrowUp):
-            DirectionalFocusIntent(TraversalDirection.up),
-      },
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        autofocus: autofocus,
-        obscureText: obscure,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction ?? TextInputAction.next,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        autocorrect: false,
-        enableSuggestions: !obscure,
-        style: const TextStyle(fontSize: 16),
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          prefixIcon: prefixIcon,
-          suffixIcon: suffix,
-          errorText: errorText,
+    // Atrás cierra el teclado pero deja el foco dentro del texto: ahí las flechas no moverían
+    // nada. Al ver que el teclado se cerró, se devuelve el foco al campo.
+    final tecladoAbierto = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (_escribiendo) {
+      if (tecladoAbierto) {
+        _tecladoVisto = true;
+      } else if (_tecladoVisto) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _soltar();
+        });
+      }
+    }
+    _texto.skipTraversal = true;
+    final marcado = _campo.hasPrimaryFocus && !_escribiendo;
+
+    return Focus(
+      focusNode: _campo,
+      onKeyEvent: _teclas,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: marcado ? AppColors.focus : Colors.transparent,
+            width: 2.5,
+          ),
+        ),
+        child: TextField(
+          controller: widget.controller,
+          focusNode: _texto,
+          obscureText: widget.obscure,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction ?? TextInputAction.next,
+          onChanged: widget.onChanged,
+          onSubmitted: (v) {
+            _soltar();
+            widget.onSubmitted?.call(v);
+          },
+          onTapOutside: (_) => _soltar(),
+          autocorrect: false,
+          enableSuggestions: !widget.obscure,
+          style: const TextStyle(fontSize: 16),
+          decoration: InputDecoration(
+            labelText: widget.label,
+            hintText: marcado && widget.hint == null
+                ? 'Pulse OK para escribir'
+                : widget.hint,
+            prefixIcon: widget.prefixIcon,
+            suffixIcon: widget.suffix,
+            errorText: widget.errorText,
+          ),
         ),
       ),
     );
