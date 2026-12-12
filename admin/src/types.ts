@@ -1940,6 +1940,47 @@ export interface DecoSetup {
   keys: string[];
 }
 
+/** Instalación del agente por la red (depuración ADB del TV box). */
+export interface DecoAdbStatus {
+  available: boolean;
+  version: string;
+  error: string;
+  suggested_range: string;
+}
+
+export interface DecoAdbDevice {
+  ip: string;
+  reachable: boolean;
+  authorized: boolean;
+  detail?: string;
+  brand?: string;
+  model?: string;
+  android?: string;
+  serial?: string;
+  has_agent?: boolean;
+}
+
+export interface DecoAdbScan {
+  range: string;
+  scanned: number;
+  devices: DecoAdbDevice[];
+}
+
+export interface DecoAdbJobDevice {
+  ip: string;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  error: string | null;
+  log: string;
+}
+
+export interface DecoAdbJob {
+  id: number;
+  started_at: number;
+  finished_at: number | null;
+  close_adb: boolean;
+  devices: DecoAdbJobDevice[];
+}
+
 export interface DecoCommandInput {
   agent_ids: number[];
   type: DecoCommandType;

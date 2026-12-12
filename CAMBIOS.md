@@ -5,6 +5,13 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.3.0 · 2026-12-11
+- Control remoto: botón **Instalar por red**. El servidor busca los TV box con la depuración ADB abierta en el
+  rango de red que indiques, muestra marca y modelo de los que encuentra y les instala el agente él mismo
+  (copia los archivos, lo instala y reinicia el equipo), con el avance y el detalle de cada uno. Ya no hace
+  falta llevar un PC hasta el TV box. Opción de cerrar la depuración ADB al terminar.
+- El instalador agrega `adb` al servidor, que es lo que usa esa pantalla.
+
 ## App 1.0.4 · 2026-12-11
 - TV box: los casilleros de texto ya se pueden usar con el control. Antes, al llegar al primer casillero se
   abría solo el teclado y, al cerrarlo con Atrás, el control dejaba de responder: las flechas no salían del

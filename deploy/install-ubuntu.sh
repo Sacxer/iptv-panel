@@ -211,7 +211,8 @@ fi
 step "Paquetes del sistema"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PKGS=(curl ca-certificates build-essential python3 tar)
+# adb: para instalar el agente en los TV box por la red desde el panel (Control remoto).
+PKGS=(curl ca-certificates build-essential python3 tar adb)
 (( USE_NGINX )) && PKGS+=(nginx)
 (( FIREWALL )) && ! command -v ufw >/dev/null && [[ -z "$XTREAM_KIND" ]] && PKGS+=(ufw)
 apt-get install -y -q "${PKGS[@]}"

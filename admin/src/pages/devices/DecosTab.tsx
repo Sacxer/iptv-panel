@@ -1,7 +1,7 @@
 // Pestaña «Control remoto»: TV box de la empresa con el agente (estado en vivo y órdenes).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, FolderUp, Pencil, Plug, Power, RefreshCw, Search, Send, Trash2, TvMinimal } from 'lucide-react';
+import { Eye, FolderUp, Pencil, Plug, Power, Radar, RefreshCw, Search, Send, Trash2, TvMinimal } from 'lucide-react';
 import { api, errorMessage } from '../../api';
 import { useAsync } from '../../hooks/useAsync';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -13,6 +13,7 @@ import { useToast } from '../../components/Toast';
 import { Badge, ChipGroup } from '../../components/ui';
 import type { DecoAgent, DecoCommandType } from '../../types';
 import { formatNumber, timeAgo } from '../../utils/format';
+import { DecoAdbModal } from './DecoAdbModal';
 import { DecoCommandModal, DecoDetailModal, DecoEditModal, DecoFilesModal, DecoSetupModal } from './DecoModals';
 import { formatKb, tempTone } from './decoLabels';
 
@@ -31,10 +32,11 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
   const [composer, setComposer] = useState<{ ids: number[]; type?: DecoCommandType } | null>(null);
   const [editing, setEditing] = useState<DecoAgent | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [adbOpen, setAdbOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
 
   const list = useAsync(() => api.decos.list({ search: debouncedSearch, status }), [debouncedSearch, status, refreshKey]);
-  const paused = detailId !== null || composer !== null || editing !== null || setupOpen || filesOpen;
+  const paused = detailId !== null || composer !== null || editing !== null || setupOpen || filesOpen || adbOpen;
   useInterval(() => void list.reload(true), paused ? null : REFRESH_MS);
 
   const rows = list.data?.data ?? [];
@@ -224,6 +226,9 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
         <button type="button" className="btn btn-secondary" onClick={() => setFilesOpen(true)}>
           <FolderUp size={16} /> Archivos para enviar
         </button>
+        <button type="button" className="btn btn-secondary" onClick={() => setAdbOpen(true)}>
+          <Radar size={16} /> Instalar por red
+        </button>
         <button type="button" className="btn btn-primary" onClick={() => setSetupOpen(true)}>
           <Plug size={16} /> Conectar TV box
         </button>
@@ -312,6 +317,7 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
         }}
       />
       <DecoSetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
+      <DecoAdbModal open={adbOpen} onClose={() => setAdbOpen(false)} onDone={() => void list.reload(true)} />
       <DecoFilesModal open={filesOpen} onClose={() => setFilesOpen(false)} />
     </>
   );

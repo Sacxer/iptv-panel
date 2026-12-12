@@ -10,6 +10,7 @@ import {
   MAX_DECO_FILE_BYTES, TVBOX_DIR, TVBOX_FILES, addFile, cancelCommand, createCommands, deleteAgent, deleteFile, fileForDownload,
   getAgent, getSetup, listAgents, listCommands, listFiles, rotateEnrollToken, tempDecoFilePath, updateAgent, updateSetup,
 } from '../../services/decos.js';
+import { adbAvailable, jobState, scan, startInstall, suggestedRange } from '../../services/decoAdb.js';
 
 const router = Router();
 router.use('/decos', adminOnly);
@@ -36,6 +37,18 @@ router.get('/decos/setup/files/:name', async (req, res) => {
   if (!fs.existsSync(file)) throw new HttpError(404, 'Este portal no trae los archivos del agente (server/tvbox/)');
   res.download(file, name);
 });
+
+/* Instalar el agente por la red (depuración ADB del TV box), sin llevar un PC hasta el equipo */
+router.get('/decos/adb', async (_req, res) => {
+  res.json({ ...(await adbAvailable()), suggested_range: suggestedRange() });
+});
+router.post('/decos/adb/scan', async (req, res) => {
+  res.json(await scan(req.body?.range));
+});
+router.post('/decos/adb/install', async (req, res) => {
+  res.status(202).json(await startInstall(req.admin, req.body || {}));
+});
+router.get('/decos/adb/install/:id', async (req, res) => res.json(jobState(req.params.id)));
 
 /* Archivos para enviar a los equipos */
 router.get('/decos/files', async (_req, res) => res.json(await listFiles()));
