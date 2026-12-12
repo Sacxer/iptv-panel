@@ -61,6 +61,19 @@ class Storage {
   String get liveFormat => _prefs.getString(_kLiveFormat) ?? 'ts';
   Future<void> setLiveFormat(String v) => _prefs.setString(_kLiveFormat, v);
 
+  /// Camino de video para la TV en vivo: 'directo' (lo entrega el chip de video del equipo, como
+  /// las demás apps de TV) o 'compatible' (el de siempre, por si algún equipo no pinta el directo).
+  String get videoMode => _prefs.getString('video_mode') ?? 'directo';
+  Future<void> setVideoMode(String v) => _prefs.setString('video_mode', v);
+
+  /// Cómo se ajusta la imagen a la pantalla (se recuerda entre canales y entre sesiones).
+  int get aspectMode => _prefs.getInt('aspect_mode') ?? 0;
+  Future<void> setAspectMode(int v) => _prefs.setInt('aspect_mode', v);
+
+  /// Ajuste elegido a mano para un canal concreto (`null` = el automático decide).
+  int? aspectForItem(String id) => _prefs.getInt('aspect_item_$id');
+  Future<void> setAspectForItem(String id, int v) => _prefs.setInt('aspect_item_$id', v);
+
   /// Entrar solo con el último perfil usado. Activado de fábrica (desde 1.0.3): si el usuario
   /// nunca tocó la opción vale `true`; quien la apagó a mano la conserva apagada.
   bool get autoLogin => _prefs.getBool(_kAutoLogin) ?? true;

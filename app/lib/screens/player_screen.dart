@@ -15,6 +15,8 @@ import '../providers/session_provider.dart';
 import '../services/api_exception.dart';
 import '../services/channel_zapping.dart';
 import '../services/content_source.dart';
+import '../services/storage.dart';
+import '../services/video_fit.dart';
 import '../services/device.dart';
 import '../services/heartbeat.dart';
 import '../services/playback_activity.dart';
@@ -32,6 +34,9 @@ class _AspectMode {
 }
 
 const _aspectModes = [
+  // El automático decide por canal: llena la pantalla cuando la imagen es casi del mismo formato
+  // (así se comen los bordes negros que traen muchos canales) y respeta la imagen cuando no lo es.
+  _AspectMode('Automático', BoxFit.contain),
   _AspectMode('Ajustar', BoxFit.contain),
   _AspectMode('Rellenar', BoxFit.cover),
   _AspectMode('16:9', BoxFit.contain, 16 / 9),
@@ -126,6 +131,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   MediaItem get _item => _playlist[_index];
   bool get _isLive => _item.type == ContentType.live;
+
+  /// Video entregado directo al chip del equipo (solo TV en vivo en Android).
+  bool get _videoDirecto =>
+      _isLive && Device.isAndroid && _session.videoMode == 'directo';
   bool get _hasList => _playlist.length > 1;
   bool get _isBlocked =>
       _portal.blockingOutage != null || _portal.userBlocked;
@@ -139,6 +148,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     _portal = context.read<PortalProvider>();
     _library = context.read<LibraryProvider>();
     _session = context.read<SessionProvider>();
+    final almacen = context.read<Storage>();
+    _aspect = (almacen.aspectForItem(widget.playlist[widget.initialIndex.clamp(0, widget.playlist.length - 1)].id)
+            ?? almacen.aspectMode)
+        .clamp(0, _aspectModes.length - 1);
     _playlist = widget.playlist;
     _index = widget.initialIndex.clamp(0, _playlist.length - 1);
     _pendingStart = widget.startPosition;
@@ -171,7 +184,16 @@ class _PlayerScreenState extends State<PlayerScreen>
         platform.setProperty('demuxer-lavf-probesize', '1000000').catchError((Object _) {});
       }
     }
-    _video = VideoController(_player);
+    // En la TV en vivo el video se entrega directo al chip de video del equipo (como hacen las
+    // demás apps de TV). El camino normal copia cada cuadro por CPU y en los TV box modestos
+    // (Allwinner, Amlogic de gama baja) eso se ve a tirones y con la imagen partida.
+    // Para películas y series se deja el camino normal, que sí sabe pintar subtítulos.
+    _video = VideoController(
+      _player,
+      configuration: _videoDirecto
+          ? const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec')
+          : const VideoControllerConfiguration(),
+    );
 
     _subs.addAll([
       _player.stream.playing.listen((v) {
@@ -186,6 +208,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       _player.stream.error.listen(_onError),
       _player.stream.completed.listen(_onCompleted),
       _player.stream.tracks.listen((_) {
+        if (mounted) setState(() {});
+      }),
+      // El tamaño del canal llega al empezar a pintar: con él se decide el ajuste automático.
+      _player.stream.videoParams.listen((_) {
         if (mounted) setState(() {});
       }),
     ]);
@@ -276,6 +302,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       setState(() {});
       return;
     }
+    _cargarAspecto();
     final source = _session.source;
     final item = _item;
     final url = source?.streamUrl(item) ?? '';
@@ -299,6 +326,15 @@ class _PlayerScreenState extends State<PlayerScreen>
         Media(url, httpHeaders: Device.headers, start: start),
         play: true,
       );
+      // Con el video directo hay que volver a abrir la pista de imagen en cada canal; si no, el
+      // siguiente canal se queda en negro («Could not open codec»).
+      if (_videoDirecto) {
+        final p = _player.platform;
+        if (p is NativePlayer) {
+          await p.setProperty('vid', 'no');
+          await p.setProperty('vid', 'auto');
+        }
+      }
     } catch (e) {
       _onError('$e');
       return;
@@ -869,8 +905,33 @@ class _PlayerScreenState extends State<PlayerScreen>
     _scheduleHide();
   }
 
+  /// Qué ajuste toca de verdad. En «Automático» lo decide el tamaño del canal: si la imagen es
+  /// casi del mismo formato que la pantalla, la llena (se comen los bordes negros que traen
+  /// muchos canales); si es muy distinta (4:3 en una pantalla ancha), la respeta entera.
+  BoxFit _ajusteResuelto(_AspectMode mode) {
+    if (_aspect != 0) return mode.fit;
+    return ajusteAutomatico(
+      _player.state.width ?? 0,
+      _player.state.height ?? 0,
+      MediaQuery.of(context).size,
+    );
+  }
+
+  /// Recuerda el ajuste que se eligió a mano para este canal (el resto quedan en automático).
+  void _cargarAspecto() {
+    final storage = context.read<Storage>();
+    final propio = storage.aspectForItem(_item.id);
+    final nuevo = (propio ?? storage.aspectMode).clamp(0, _aspectModes.length - 1);
+    if (nuevo != _aspect && mounted) setState(() => _aspect = nuevo);
+  }
+
   void _cycleAspect() {
     setState(() => _aspect = (_aspect + 1) % _aspectModes.length);
+    // Se recuerda para los siguientes canales y para la próxima vez que se abra la app.
+    final storage = context.read<Storage>();
+    // Se recuerda para este canal y como preferencia general para los demás.
+    unawaited(storage.setAspectForItem(_item.id, _aspect));
+    unawaited(storage.setAspectMode(_aspect));
     showSnack(context, 'Aspecto: ${_aspectModes[_aspect].label}');
     _scheduleHide();
   }
@@ -1083,6 +1144,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget _playerStack() {
     final mode = _aspectModes[_aspect];
+    final ajuste = _ajusteResuelto(mode);
     final showSpinner = (_buffering || _reconnecting) && _fatalError == null;
     return Stack(
       fit: StackFit.expand,
@@ -1090,7 +1152,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         Video(
           controller: _video,
           controls: NoVideoControls,
-          fit: mode.fit,
+          fit: ajuste,
           aspectRatio: mode.ratio,
           wakelock: false,
           pauseUponEnteringBackgroundMode: true,

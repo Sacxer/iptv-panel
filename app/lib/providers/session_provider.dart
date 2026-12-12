@@ -90,6 +90,14 @@ class SessionProvider extends ChangeNotifier {
 
   String get liveFormat => storage.liveFormat;
 
+  /// 'directo' o 'compatible'. Ver [Storage.videoMode].
+  String get videoMode => storage.videoMode;
+
+  Future<void> setVideoMode(String modo) async {
+    await storage.setVideoMode(modo);
+    notifyListeners();
+  }
+
   Future<void> setLiveFormat(String format) async {
     await storage.setLiveFormat(format);
     final s = source;

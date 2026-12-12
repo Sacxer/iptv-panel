@@ -338,6 +338,32 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ],
             ),
             const SizedBox(height: 14),
+            const Text('Imagen de la TV en vivo',
+                style: TextStyle(color: AppColors.textSecondary)),
+            const SizedBox(height: 4),
+            const Text(
+              'Directo: el equipo pinta el video con su propio chip, va mucho más suave en TV box. '
+              'Compatible: el camino de siempre, úsalo solo si la pantalla se queda en negro.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TvChip(
+                  label: 'Directo',
+                  selected: session.videoMode == 'directo',
+                  onTap: () => session.setVideoMode('directo'),
+                ),
+                TvChip(
+                  label: 'Compatible',
+                  selected: session.videoMode != 'directo',
+                  onTap: () => session.setVideoMode('compatible'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             FocusableCard(
               color: AppColors.surfaceHigh,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
