@@ -7,7 +7,7 @@ import { getSettings } from '../lib/settings.js';
 import { bool, now, parseJson } from '../lib/util.js';
 import { rankAddresses } from './network.js';
 
-export const DELIVERY_MODES = ['default', 'direct', 'relay', 'restream', 'transcode'];
+export const DELIVERY_MODES = ['default', 'direct', 'relay', 'recode', 'restream', 'transcode'];
 
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 

@@ -103,6 +103,9 @@ export async function serveStream(req, res, { kind, username, password, streamId
   } else if (mode === 'relay' && !isHls) {
     // Una sola copia del canal para todos: pensado para los que vienen de fuera.
     delivery = 'relay';
+  } else if (mode === 'recode') {
+    // Una sola copia y además convertida a H.264. Aquí sí vale un HLS de origen: lo abre ffmpeg.
+    delivery = 'recode';
   } else if (settings.stream_mode === 'xtream_upstream' && settings.xtream_upstream_url && stream.xtream_id) {
     delivery = 'xtream_upstream';
   } else if (settings.stream_mode === 'proxy' && !isHls) {
@@ -159,12 +162,17 @@ export async function serveStream(req, res, { kind, username, password, streamId
     const e = encodeURIComponent;
     return res.redirect(302, `${upstream}/${kind}/${e(username)}/${e(password)}/${stream.xtream_id}.${ext}`);
   }
-  if (delivery === 'relay') {
+  if (delivery === 'relay' || delivery === 'recode') {
     if (isHead) {
       res.status(200).type('video/mp2t').end();
       return undefined;
     }
-    return await serveFromRelay(req, res, { streamId: stream.id, urls, settings });
+    return await serveFromRelay(req, res, {
+      streamId: stream.id, urls, settings,
+      recodificar: delivery === 'recode',
+      // El que ya viene en H.264 no se recodifica: se reempaqueta, que no cuesta nada.
+      copiarVideo: delivery === 'recode' && /264|AVC/i.test(stream.health_video || ''),
+    });
   }
   if (delivery === 'proxy') {
     if (isHead) {

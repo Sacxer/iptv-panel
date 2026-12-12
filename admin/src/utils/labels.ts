@@ -247,6 +247,7 @@ export const DELIVERY_MODE: Record<DeliveryMode, { label: string; short: string;
   default: { label: 'Predeterminado (según Ajustes)', short: 'Predeterminado', tone: 'gray' },
   direct: { label: 'Directo (direct source)', short: 'Directo', tone: 'blue' },
   relay: { label: 'Relé compartido (una sola copia)', short: 'Relé', tone: 'green' },
+  recode: { label: 'Relé + pasar a H.264', short: 'H.264', tone: 'teal' },
   restream: { label: 'Reenvío por servidor', short: 'Reenvío', tone: 'purple' },
   transcode: { label: 'Transcodificar', short: 'Transcodificado', tone: 'orange' },
 };

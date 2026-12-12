@@ -20,6 +20,13 @@ const MODE_INFO: Record<DeliveryMode, { icon: ReactElement; description: string 
       'El portal baja una sola copia del canal y se la reparte a todos los que lo ven. Para canales que vienen de fuera: '
       + 'diez personas viendo el mismo canal gastan una sola conexión de internet, no diez. Conexiones exactas.',
   },
+  recode: {
+    icon: <Cpu size={18} />,
+    description:
+      'Como el relé, pero el portal convierte el canal a H.264 con el chip de video. Es para los canales que llegan '
+      + 'en MPEG-2: los aparatos Android no saben decodificarlo y en apps como TiviMate solo se oye el audio. '
+      + 'Se convierte una sola vez por canal, no por cliente, y solo mientras alguien lo ve. Conexiones exactas.',
+  },
   restream: {
     icon: <Radio size={18} />,
     description: 'Un servidor toma la señal una sola vez y la reparte a todos los clientes; ideal para Astra; conexiones exactas.',
@@ -200,7 +207,7 @@ export function DeliverySelector({ value, onChange, servers, profiles, allowDefa
         </div>
       )}
 
-      {value.delivery_mode === 'relay' && (
+      {(value.delivery_mode === 'relay' || value.delivery_mode === 'recode') && (
         <div className="delivery-options">
           <Switch
             checked={value.always_on}

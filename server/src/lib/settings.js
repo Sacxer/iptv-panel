@@ -49,6 +49,13 @@ export const DEFAULT_SETTINGS = {
 
   // Canales siempre encendidos: el portal mantiene su copia prendida para que el cliente
   // arranque al instante. Solo aplica a los canales entregados por relé.
+  // Recodificar a H.264 los canales que llegan en MPEG-2 (los Android no lo decodifican).
+  recode_ffmpeg: 'ffmpeg',
+  recode_hardware: 'auto',
+  recode_device: '/dev/dri/renderD128',
+  recode_video_kbps: 2000,
+  recode_audio_kbps: 128,
+  recode_max_channels: 8,
   warm_enabled: false,
   warm_top: 0,                   // además de los marcados, los N más vistos (0 = ninguno)
   warm_days: 7,                  // cuánto se mira atrás para saber los más vistos

@@ -43,8 +43,9 @@ export async function canalesAEncender(settings) {
 
   // Los marcados a mano manda el operador; van primero.
   const marcados = await db('streams')
-    .where({ type: 'live', enabled: true, always_on: true, delivery_mode: 'relay' })
-    .select('id', 'source_url', 'backup_urls');
+    .where({ type: 'live', enabled: true, always_on: true })
+    .whereIn('delivery_mode', ['relay', 'recode'])
+    .select('id', 'source_url', 'backup_urls', 'delivery_mode');
   const elegidos = new Map(marcados.map((s) => [s.id, { ...s, motivo: 'marcado' }]));
 
   // Y los más vistos, si se pidieron.
@@ -54,8 +55,9 @@ export async function canalesAEncender(settings) {
     if (top.length) {
       const filas = await db('streams')
         .whereIn('id', top.map((t) => t.stream_id))
-        .where({ type: 'live', enabled: true, delivery_mode: 'relay' })
-        .select('id', 'source_url', 'backup_urls');
+        .where({ type: 'live', enabled: true })
+        .whereIn('delivery_mode', ['relay', 'recode'])
+        .select('id', 'source_url', 'backup_urls', 'delivery_mode');
       const porId = new Map(filas.map((f) => [f.id, f]));
       let puestos = 0;
       for (const t of top) {
@@ -85,7 +87,7 @@ export async function repasar() {
     if (!urls.length) continue;
     deseados.add(canal.id);
     motivos[canal.id] = canal.motivo;
-    const r = await encender(canal.id, urls, settings);
+    const r = await encender(canal.id, urls, settings, canal.delivery_mode === 'recode');
     if (!r.ok) {
       // No es video continuo: se anota y no se vuelve a intentar en un buen rato.
       descartados.set(canal.id, ahora + REINTENTO_MS);

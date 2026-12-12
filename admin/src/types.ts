@@ -620,6 +620,12 @@ export interface Settings {
   relay_buffer_mb: number;
   relay_max_backlog_mb: number;
   relay_linger_seconds: number;
+  recode_ffmpeg: string;
+  recode_hardware: 'auto' | 'vaapi' | 'cpu';
+  recode_device: string;
+  recode_video_kbps: number;
+  recode_audio_kbps: number;
+  recode_max_channels: number;
   warm_enabled: boolean;
   warm_top: number;
   warm_days: number;
@@ -1385,7 +1391,7 @@ export interface DeviceCheckResult {
 
 // ---------- Streaming: servidores, perfiles y Astra ----------
 
-export type DeliveryMode = 'default' | 'direct' | 'relay' | 'restream' | 'transcode';
+export type DeliveryMode = 'default' | 'direct' | 'relay' | 'recode' | 'restream' | 'transcode';
 export type ServerStatus = 'pending' | 'online' | 'offline' | 'disabled';
 
 export interface DeliveryValue {

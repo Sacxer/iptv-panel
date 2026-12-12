@@ -76,6 +76,10 @@ interface FormState {
   relay_buffer_mb: string;
   relay_max_backlog_mb: string;
   relay_linger_seconds: string;
+  recode_hardware: 'auto' | 'vaapi' | 'cpu';
+  recode_device: string;
+  recode_video_kbps: string;
+  recode_max_channels: string;
   warm_enabled: boolean;
   warm_top: string;
   warm_days: string;
@@ -134,6 +138,10 @@ export function SettingsPage() {
       relay_buffer_mb: String(s.relay_buffer_mb ?? 2),
       relay_max_backlog_mb: String(s.relay_max_backlog_mb ?? 8),
       relay_linger_seconds: String(s.relay_linger_seconds ?? 30),
+      recode_hardware: (s.recode_hardware ?? 'auto') as 'auto' | 'vaapi' | 'cpu',
+      recode_device: String(s.recode_device ?? '/dev/dri/renderD128'),
+      recode_video_kbps: String(s.recode_video_kbps ?? 2000),
+      recode_max_channels: String(s.recode_max_channels ?? 8),
       warm_enabled: Boolean(s.warm_enabled),
       warm_top: String(s.warm_top ?? 0),
       warm_days: String(s.warm_days ?? 7),
@@ -189,6 +197,14 @@ export function SettingsPage() {
     if (!Number.isInteger(relAtraso) || relAtraso < 1 || relAtraso > 64) e.relay_max_backlog_mb = 'Entre 1 y 64 MB';
     const relEspera = Number(form.relay_linger_seconds);
     if (!Number.isInteger(relEspera) || relEspera < 0 || relEspera > 600) e.relay_linger_seconds = 'Entre 0 y 600 segundos';
+    const recodeKbps = Number(form.recode_video_kbps);
+    if (!Number.isInteger(recodeKbps) || recodeKbps < 300 || recodeKbps > 20000) {
+      e.recode_video_kbps = 'Entre 300 y 20000 kbps';
+    }
+    const recodeTope = Number(form.recode_max_channels);
+    if (!Number.isInteger(recodeTope) || recodeTope < 1 || recodeTope > 64) {
+      e.recode_max_channels = 'Entre 1 y 64 canales';
+    }
     const warmTop = Number(form.warm_top);
     if (!Number.isInteger(warmTop) || warmTop < 0 || warmTop > 40) e.warm_top = 'Entre 0 y 40 canales';
     const warmDias = Number(form.warm_days);
@@ -233,6 +249,10 @@ export function SettingsPage() {
       relay_buffer_mb: relBuf,
       relay_max_backlog_mb: relAtraso,
       relay_linger_seconds: relEspera,
+      recode_hardware: form.recode_hardware,
+      recode_device: form.recode_device.trim(),
+      recode_video_kbps: recodeKbps,
+      recode_max_channels: recodeTope,
       warm_enabled: form.warm_enabled,
       warm_top: warmTop,
       warm_days: warmDias,
@@ -571,6 +591,63 @@ export function SettingsPage() {
               />
             </FormField>
           </div>
+          <h3 className="section-subtitle">Pasar canales a H.264</h3>
+          <p className="muted text-sm">
+            Los canales que llegan en <strong>MPEG-2</strong> no se ven en TiviMate, IPTV Smarters ni en casi ninguna
+            app de Android: se oye el audio y la pantalla queda negra, porque esos aparatos no traen decodificador de
+            MPEG-2. Poniendo el canal en modo <strong>«Relé + pasar a H.264»</strong> el portal lo convierte una sola
+            vez para todos. Lo que ya viene en H.264 no se convierte: solo se reempaqueta y no gasta nada.
+          </p>
+          <div className="form-grid">
+            <FormField label="Con qué convierte" hint="«Automático» usa el chip de video si está; si no, el procesador.">
+              <select
+                className="input input-narrow"
+                value={form.recode_hardware}
+                onChange={(e) => set('recode_hardware', e.target.value as 'auto' | 'vaapi' | 'cpu')}
+              >
+                <option value="auto">Automático (chip de video)</option>
+                <option value="vaapi">Chip de video (VAAPI)</option>
+                <option value="cpu">Procesador (x264)</option>
+              </select>
+            </FormField>
+            <FormField label="Chip de video" hint="El dispositivo del servidor. Lo normal es /dev/dri/renderD128.">
+              <input
+                className="input"
+                value={form.recode_device}
+                onChange={(e) => set('recode_device', e.target.value)}
+                placeholder="/dev/dri/renderD128"
+              />
+            </FormField>
+            <FormField
+              label="Calidad del video (kbps)"
+              hint="2000 va bien para canales SD. Más alto se ve mejor y gasta más red."
+              error={errors.recode_video_kbps}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={300}
+                max={20000}
+                value={form.recode_video_kbps}
+                onChange={(e) => set('recode_video_kbps', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Máximo de canales a la vez"
+              hint="Pasado ese número, el canal se entrega como antes en lugar de ahogar el servidor."
+              error={errors.recode_max_channels}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={1}
+                max={64}
+                value={form.recode_max_channels}
+                onChange={(e) => set('recode_max_channels', e.target.value)}
+              />
+            </FormField>
+          </div>
+
           <h3 className="section-subtitle">Canales siempre encendidos</h3>
           <p className="muted text-sm">
             El portal mantiene prendida su copia de los canales elegidos aunque nadie los esté viendo, así el

@@ -4,7 +4,13 @@
 // viendo el mismo canal gastan diez veces el ancho de banda de internet.
 //
 // Solo vale para canales continuos (MPEG-TS). Los HLS (.m3u8) se entregan como siempre.
+//
+// Con `recodificar` el relé no copia los bytes tal cual: pasa el canal por ffmpeg y lo deja en
+// H.264. Eso es para los canales que llegan en MPEG-2, que los aparatos Android no saben decodificar
+// (se oye el audio y la pantalla queda negra). Se recodifica una sola vez por canal, no por cliente,
+// y solo mientras alguien lo esté viendo.
 import { Readable } from 'node:stream';
+import { spawn } from 'node:child_process';
 
 /** Relés encendidos: id del canal → Rele. */
 const reles = new Map();
@@ -43,6 +49,10 @@ class Rele {
     // o una página de error, no es video continuo: a esos clientes se les redirige como siempre, porque
     // repartir el texto de la lista como si fuera video deja la pantalla en negro.
     this.sirve = null;
+    this.motivo = '';
+    this.proceso = null;
+    this.recodifica = Boolean(opciones.recodificar);
+    this.intentosVacios = 0;
     this.urlFinal = urls[0] || '';
     this.listo = new Promise((r) => { this.avisarListo = r; });
     this.bucle();
@@ -73,6 +83,7 @@ class Rele {
   }
 
   async bucle() {
+    if (this.recodifica) return this.bucleFfmpeg();
     let fallos = 0;
     while (this.vivo) {
       for (const url of this.urls) {
@@ -121,6 +132,80 @@ class Rele {
     }
   }
 
+  /**
+   * Igual que el bucle normal, pero el canal lo trae ffmpeg ya convertido a H.264. Si ffmpeg no
+   * logra entregar video (no está, le falta el chip, la fuente no sirve), se marca el relé como
+   * «no sirve» y el cliente recibe el canal como antes: nada queda peor que ahora.
+   */
+  async bucleFfmpeg() {
+    let fallos = 0;
+    while (this.vivo) {
+      for (const url of this.urls) {
+        if (!this.vivo) return;
+        const bytesAntes = this.bytesEntrada;
+        const arranque = Date.now();
+        try {
+          await this.correrFfmpeg(url);
+        } catch (e) {
+          this.motivo = String(e?.message || e).slice(0, 300);
+        }
+        this.conectado = false;
+        if (!this.vivo) return;
+        const dioVideo = this.bytesEntrada > bytesAntes;
+        if (dioVideo) {
+          this.intentosVacios = 0;
+          fallos = 0;
+        } else if (Date.now() - arranque < 15_000) {
+          // Ni un byte y se murió enseguida: casi seguro es ffmpeg y no la fuente.
+          this.intentosVacios++;
+        }
+        if (this.intentosVacios >= 2 && this.sirve !== true) {
+          this.sirve = false;
+          this.avisarListo();
+          this.apagar();
+          return;
+        }
+      }
+      fallos++;
+      if (this.sirve === null && fallos >= this.urls.length) this.avisarListo();
+      await new Promise((r) => setTimeout(r, Math.min(1000 * fallos, 10_000)));
+    }
+  }
+
+  /** Levanta ffmpeg para una fuente y reparte lo que salga, hasta que termine. */
+  correrFfmpeg(url) {
+    const o = this.opciones;
+    const proceso = spawn(o.ffmpeg, argumentosFfmpeg(url, o), { stdio: ['ignore', 'pipe', 'pipe'] });
+    this.proceso = proceso;
+    this.urlFinal = url;
+    this.tipo = 'video/mp2t';
+    let errores = '';
+    proceso.stderr.on('data', (d) => { errores = (errores + d.toString()).slice(-600); });
+    proceso.stdout.on('data', (trozo) => {
+      if (!this.vivo) return;
+      const buf = Buffer.from(trozo);
+      if (this.sirve !== true) {
+        if (buf[0] !== 0x47 && inicioDePaquete(buf) === 0 && buf.length > 376) return;
+        this.sirve = true;
+        this.conectado = true;
+        this.motivo = '';
+        this.avisarListo();
+      }
+      this.repartir(buf);
+    });
+    return new Promise((resolver) => {
+      const fin = (codigo) => {
+        if (this.proceso === proceso) this.proceso = null;
+        if (this.bytesEntrada === 0 || this.sirve !== true) {
+          this.motivo = (errores.split('\n').filter(Boolean).pop() || `ffmpeg terminó (${codigo})`).slice(0, 300);
+        }
+        resolver();
+      };
+      proceso.on('error', (e) => { this.motivo = `no se pudo arrancar ffmpeg: ${e.message}`; fin(-1); });
+      proceso.on('close', fin);
+    });
+  }
+
   entra(res) {
     clearTimeout(this.temporizadorApagado);
     this.temporizadorApagado = null;
@@ -142,6 +227,10 @@ class Rele {
   apagar() {
     this.vivo = false;
     this.avisarListo?.();
+    if (this.proceso) {
+      this.proceso.kill('SIGKILL');
+      this.proceso = null;
+    }
     clearTimeout(this.temporizadorApagado);
     this.controlador.abort();
     for (const res of this.clientes) res.end();
@@ -171,28 +260,101 @@ export function esVideoContinuo(tipo, url, primerosBytes) {
   return false;
 }
 
-function opcionesDe(settings) {
+function opcionesDe(settings, recodificar = false, copiarVideo = false) {
   const mb = (v, porDefecto) => Math.max(0.25, Math.min(64, Number(v) || porDefecto)) * 1024 * 1024;
+  const num = (v, porDefecto, min, max) => Math.max(min, Math.min(max, Number(v) || porDefecto));
   return {
     bufferBytes: mb(settings?.relay_buffer_mb, 2),
     maxAtrasoBytes: mb(settings?.relay_max_backlog_mb, 8),
     esperaApagadoMs: Math.max(0, Math.min(600, Number(settings?.relay_linger_seconds ?? 30))) * 1000,
+    recodificar,
+    copiarVideo: Boolean(copiarVideo),
+    ffmpeg: String(settings?.recode_ffmpeg || 'ffmpeg'),
+    chip: ['auto', 'vaapi', 'cpu'].includes(settings?.recode_hardware) ? settings.recode_hardware : 'auto',
+    dispositivo: String(settings?.recode_device || '/dev/dri/renderD128'),
+    videoKbps: num(settings?.recode_video_kbps, 2000, 300, 20_000),
+    audioKbps: num(settings?.recode_audio_kbps, 128, 48, 512),
   };
+}
+
+/**
+ * Receta de ffmpeg: con el chip de video (VAAPI) cuesta casi nada de procesador; si el chip no está,
+ * `cpu` lo hace con x264 en modo rápido. La salida es siempre MPEG-TS con H.264 y audio AAC, que es
+ * lo que entienden todas las apps.
+ */
+export function argumentosFfmpeg(url, o) {
+  // Ya viene en H.264: no se toca el video, solo se reempaqueta como flujo continuo. Cuesta
+  // prácticamente nada y sirve para que una lista HLS llegue como TS a cualquier app.
+  if (o.copiarVideo) {
+    return [
+      '-hide_banner', '-nostdin', '-loglevel', 'error',
+      '-fflags', '+genpts+discardcorrupt', '-user_agent', UA,
+      '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+      '-i', url,
+      '-c', 'copy', '-f', 'mpegts', '-flush_packets', '1', 'pipe:1',
+    ];
+  }
+  const comunes = [
+    '-hide_banner', '-nostdin', '-loglevel', 'error',
+    '-fflags', '+genpts+discardcorrupt', '-user_agent', UA,
+    '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+  ];
+  const salida = [
+    '-c:a', 'aac', '-b:a', `${o.audioKbps}k`, '-ac', '2',
+    '-f', 'mpegts', '-flush_packets', '1', 'pipe:1',
+  ];
+  if (o.chip === 'cpu') {
+    return [
+      ...comunes, '-i', url,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main',
+      '-b:v', `${o.videoKbps}k`, '-maxrate', `${Math.round(o.videoKbps * 1.3)}k`, '-bufsize', `${o.videoKbps * 2}k`,
+      '-g', '50', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
+      ...salida,
+    ];
+  }
+  return [
+    ...comunes,
+    '-hwaccel', 'vaapi', '-hwaccel_device', o.dispositivo, '-hwaccel_output_format', 'vaapi',
+    '-i', url,
+    '-vf', 'scale_vaapi=format=nv12',
+    '-c:v', 'h264_vaapi', '-profile:v', 'main', '-level', '41',
+    '-b:v', `${o.videoKbps}k`, '-maxrate', `${Math.round(o.videoKbps * 1.3)}k`, '-g', '50',
+    ...salida,
+  ];
+}
+
+/** Cuántos canales se están recodificando ahora mismo. */
+export function recodificando() {
+  let n = 0;
+  for (const r of reles.values()) if (r.vivo && r.recodifica) n++;
+  return n;
 }
 
 /**
  * Entrega el canal desde el relé compartido. Si nadie lo estaba viendo, abre la única conexión
  * con el origen; si ya estaba encendido, el cliente se cuelga de ella sin gastar internet.
  */
-export async function serveFromRelay(req, res, { streamId, urls, settings }) {
+export async function serveFromRelay(req, res, { streamId, urls, settings, recodificar = false, copiarVideo = false }) {
   let rele = reles.get(streamId);
   if (!rele || !rele.vivo) {
-    rele = new Rele(streamId, urls, opcionesDe(settings));
+    // Tope de canales recodificándose a la vez: pasado ese número, el canal se entrega como antes
+    // en vez de ahogar el servidor.
+    if (recodificar) {
+      const tope = Math.max(1, Math.min(64, Number(settings?.recode_max_channels) || 8));
+      if (recodificando() >= tope) {
+        res.statusCode = 302;
+        res.setHeader('Location', urls[0]);
+        res.end();
+        return undefined;
+      }
+    }
+    rele = new Rele(streamId, urls, opcionesDe(settings, recodificar, copiarVideo));
     reles.set(streamId, rele);
   }
   if (rele.sirve === null) {
     // El primero espera a saber qué manda el origen; si tarda, se le entrega como siempre.
-    await Promise.race([rele.listo, new Promise((r) => setTimeout(r, 6000))]);
+    // Recodificar arranca más despacio: ffmpeg tiene que abrir la fuente y llenar el primer trozo.
+    await Promise.race([rele.listo, new Promise((r) => setTimeout(r, rele.recodifica ? 12_000 : 6000))]);
   }
   if (rele.sirve !== true) {
     // No es video continuo (lista HLS, página de error…): se entrega como antes del relé.
@@ -216,21 +378,24 @@ export async function serveFromRelay(req, res, { streamId, urls, settings }) {
  * Deja un canal encendido sin que nadie lo esté viendo («siempre encendido»). Devuelve si el
  * origen sirve para repartir: un HLS o una página de error no, y a ese canal no se insiste.
  */
-export async function encender(streamId, urls, settings) {
+export async function encender(streamId, urls, settings, recodificar = false, copiarVideo = false) {
   let rele = reles.get(streamId);
   if (!rele || !rele.vivo) {
-    rele = new Rele(streamId, urls, opcionesDe(settings));
+    rele = new Rele(streamId, urls, opcionesDe(settings, recodificar, copiarVideo));
     reles.set(streamId, rele);
   }
   rele.fijo = true;
   clearTimeout(rele.temporizadorApagado);
   rele.temporizadorApagado = null;
-  if (rele.sirve === null) await Promise.race([rele.listo, new Promise((r) => setTimeout(r, 8000))]);
+  if (rele.sirve === null) {
+    await Promise.race([rele.listo, new Promise((r) => setTimeout(r, rele.recodifica ? 15_000 : 8000))]);
+  }
   if (rele.sirve === false) {
-    // No es video continuo: no tiene sentido mantenerlo prendido.
+    // No es video continuo (o ffmpeg no pudo): no tiene sentido mantenerlo prendido.
+    const motivo = rele.recodifica ? (rele.motivo || 'ffmpeg_no_pudo') : 'no_es_video_continuo';
     rele.fijo = false;
     rele.apagar();
-    return { ok: false, motivo: 'no_es_video_continuo' };
+    return { ok: false, motivo };
   }
   if (rele.sirve === null) {
     // Ni una fuente respondió. No se deja reintentando: el proveedor no necesita que lo
@@ -256,6 +421,8 @@ export function relayStats() {
   return [...reles.values()].map((r) => ({
     stream_id: r.streamId,
     always_on: Boolean(r.fijo),
+    recoding: Boolean(r.recodifica),
+    note: r.motivo || null,
     viewers: r.clientes.size,
     connected: r.conectado,
     uptime_seconds: Math.round((Date.now() - r.desde) / 1000),

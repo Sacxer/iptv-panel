@@ -5,6 +5,16 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.10.0
+
+- Canales en MPEG-2: nuevo modo **«Relé + pasar a H.264»**. Los aparatos Android no traen decodificador de
+  MPEG-2, así que en TiviMate o IPTV Smarters esos canales solo daban audio con la pantalla en negro. Ahora el
+  portal los convierte con el chip de video del servidor, una sola vez por canal y solo mientras alguien los ve.
+- Lo que ya viene en H.264 no se convierte: se reempaqueta como flujo continuo, lo que además hace que una lista
+  HLS llegue como TS a cualquier app y que la conexión se cuente exacta.
+- Si ffmpeg falla o se llena el tope de canales a la vez, el canal se entrega como antes: nunca queda en negro.
+- Ajustes nuevos: con qué convertir (chip de video o procesador), el dispositivo, la calidad y el tope de canales.
+
 ## 1.9.0 · 2026-12-12
 
 - **Códigos de activación.** En *Clientes → Datos de acceso* se genera un **código de seis dígitos**: el cliente lo escribe en la app y queda conectado, sin teclear la dirección del servidor, ni el usuario, ni la contraseña. Sirve una sola vez, vence (72 horas de fábrica), se puede anular, y queda anotado a qué equipo y MAC se canjeó. Generar uno nuevo anula el anterior sin usar, y nadie puede probar códigos a lo bestia: diez intentos errados por dirección y queda bloqueada un rato.

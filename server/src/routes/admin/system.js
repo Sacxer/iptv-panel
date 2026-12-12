@@ -328,6 +328,14 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
   if (body.relay_buffer_mb !== undefined) patch.relay_buffer_mb = clamp(body.relay_buffer_mb, 1, 64, 2);
   if (body.relay_max_backlog_mb !== undefined) patch.relay_max_backlog_mb = clamp(body.relay_max_backlog_mb, 1, 64, 8);
   if (body.relay_linger_seconds !== undefined) patch.relay_linger_seconds = clamp(body.relay_linger_seconds, 0, 600, 30);
+  if (body.recode_ffmpeg !== undefined) patch.recode_ffmpeg = String(body.recode_ffmpeg).trim().slice(0, 300) || 'ffmpeg';
+  if (body.recode_hardware !== undefined) {
+    patch.recode_hardware = ['auto', 'vaapi', 'cpu'].includes(body.recode_hardware) ? body.recode_hardware : 'auto';
+  }
+  if (body.recode_device !== undefined) patch.recode_device = String(body.recode_device).trim().slice(0, 300);
+  if (body.recode_video_kbps !== undefined) patch.recode_video_kbps = clamp(body.recode_video_kbps, 300, 20000, 2000);
+  if (body.recode_audio_kbps !== undefined) patch.recode_audio_kbps = clamp(body.recode_audio_kbps, 48, 512, 128);
+  if (body.recode_max_channels !== undefined) patch.recode_max_channels = clamp(body.recode_max_channels, 1, 64, 8);
   if (body.warm_enabled !== undefined) patch.warm_enabled = bool(body.warm_enabled);
   if (body.warm_top !== undefined) patch.warm_top = clamp(body.warm_top, 0, 40, 0);
   if (body.warm_days !== undefined) patch.warm_days = clamp(body.warm_days, 1, 60, 7);
