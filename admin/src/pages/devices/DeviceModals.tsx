@@ -384,6 +384,14 @@ export function ResolveAlertModal({ alert, onClose, onSaved }: { alert: DeviceAl
 
 // ---------- Detalle ----------
 
+/** Cómo va la instalación del agente de control remoto a través de la app. */
+const AGENT_INSTALL_LABEL: Record<string, string> = {
+  pending: 'Pendiente: se instala cuando el equipo consulte al portal',
+  running: 'Instalando…',
+  done: 'Instalado',
+  failed: 'No se pudo instalar',
+};
+
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="detail-row">
@@ -505,7 +513,20 @@ export function DeviceDetailModal({
               {d.type_locked && <span className="muted text-xs"> · tipo fijado manualmente</span>}
             </DetailRow>
             <DetailRow label="Registrado">{formatDateTime(d.created_at)}</DetailRow>
+            {d.agent_install && (
+              <DetailRow label="Agente de control remoto">
+                {AGENT_INSTALL_LABEL[d.agent_install]}
+                {d.agent_install_at ? <span className="muted text-xs"> · {timeAgo(d.agent_install_at)}</span> : null}
+              </DetailRow>
+            )}
           </dl>
+
+          {d.agent_install_log && (
+            <div>
+              <div className="field-label">Cómo fue la instalación del agente</div>
+              <code className="code-block deco-output">{d.agent_install_log}</code>
+            </div>
+          )}
 
           {d.user_agent && (
             <div>

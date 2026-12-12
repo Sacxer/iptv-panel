@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../constants.dart';
 import '../models/portal_models.dart';
 import '../models/profile.dart';
+import '../services/agent_installer.dart';
 import '../services/api_exception.dart';
 import '../services/heartbeat.dart';
 import '../services/portal_api.dart';
@@ -169,9 +170,29 @@ class PortalProvider extends ChangeNotifier {
       if (server != null && s != null && s.profile?.id == _profile?.id) {
         await s.rememberPortal(server, clientPorts: _clientPorts);
       }
+
+      final tarea = result.agentInstall;
+      if (tarea != null) await _instalarAgente(api, tarea);
     } catch (_) {
       // Silencioso: se reintenta en el siguiente ciclo.
     }
+  }
+
+  /// El panel pidió instalar el agente de control remoto en este equipo (TV box con root).
+  /// Se hace una sola vez por arranque y el resultado se le cuenta al portal.
+  Future<void> _instalarAgente(PortalApi api, AgentInstallTask tarea) async {
+    if (!AgentInstaller.supported || AgentInstaller.busy) return;
+    AgentInstaller.busy = true;
+    final r = await AgentInstaller.install(
+      conf: tarea.conf,
+      files: [
+        for (final f in tarea.files) (name: f.name, url: api.clientUri(f.path).toString()),
+      ],
+      headers: api.agentHeaders,
+    );
+    await api.reportAgentInstall(ok: r.ok, log: r.log);
+    // Con el agente puesto, el equipo arranca el servicio al encender.
+    if (r.ok) await AgentInstaller.reboot();
   }
 
   Future<void> markRead(PortalMessage message) async {

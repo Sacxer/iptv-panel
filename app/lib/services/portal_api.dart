@@ -108,6 +108,28 @@ class PortalApi {
     }
   }
 
+  /// Cabeceras y dirección para que el instalador del agente descargue los archivos del portal.
+  Map<String, String> get agentHeaders => _headers;
+
+  Uri clientUri(String path) => Uri.parse('$baseUrl$path').replace(
+        queryParameters: {'username': username, 'password': password},
+      );
+
+  /// Cuenta al portal cómo fue la instalación del agente en este equipo.
+  Future<void> reportAgentInstall({required bool ok, required String log}) async {
+    try {
+      await _client
+          .post(
+            clientUri('/api/client/agent-install'),
+            headers: _jsonHeaders,
+            body: jsonEncode({'ok': ok, 'log': log}),
+          )
+          .timeout(AppConfig.apiTimeout);
+    } catch (_) {
+      // Si no llega, el panel lo ve como «instalando»: se puede volver a pedir.
+    }
+  }
+
   Future<void> markMessageRead(int id) async {
     try {
       final res = await _client

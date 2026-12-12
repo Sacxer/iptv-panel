@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { getSettings } from '../lib/settings.js';
 import { HttpError, bool, int, now } from '../lib/util.js';
 import { recordDeviceSeen } from '../services/devices.js';
+import { agentFilePath, reportInstall, taskFor } from '../services/agentInstall.js';
 import { clientIp } from '../lib/access.js';
 import { insertId } from '../db/index.js';
 import { renderPlaceholders } from '../services/reminders.js';
@@ -88,7 +89,7 @@ router.get('/app-update/download/:fileId', async (req, res) => {
 
 router.get('/info', async (req, res) => {
   const user = await authUser(req);
-  await recordDeviceSeen(req, user, 'app');
+  const device = await recordDeviceSeen(req, user, 'app');
   const at = now();
   const settings = await getSettings();
   const packageIds = await userPackageIds(user.id);
@@ -163,7 +164,25 @@ router.get('/info', async (req, res) => {
       read: readIds.has(m.id),
     })),
     unread_messages: messages.filter((m) => !readIds.has(m.id)).length,
+    // Instalar el agente del control remoto: solo cuando el panel lo pidió para este equipo.
+    agent_install: await taskFor(device),
   });
+});
+
+/** Archivos del agente para la app que va a instalarlo (la clave va en el agente.conf de /info). */
+router.get('/agent-files/:name', async (req, res) => {
+  await authUser(req);
+  const name = String(req.params.name);
+  res.download(agentFilePath(name), name);
+});
+
+/** La app cuenta cómo le fue instalando el agente. */
+router.post('/agent-install', async (req, res) => {
+  const user = await authUser(req);
+  const device = await recordDeviceSeen(req, user, 'app');
+  if (!device) throw new HttpError(404, 'Equipo no reconocido');
+  await reportInstall(device, { ok: bool(req.body?.ok), log: req.body?.log });
+  res.json({ ok: true });
 });
 
 /**

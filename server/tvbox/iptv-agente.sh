@@ -52,6 +52,18 @@ else
   }
 fi
 
+# Algunos TV box (Amlogic con Android 7, por ejemplo) no traen el comando `nc` suelto: viene dentro de
+# toybox o de busybox. Se busca una vez y se usa esa forma en todas las peticiones.
+if command -v nc >/dev/null 2>&1; then
+  NC='nc'
+elif command -v toybox >/dev/null 2>&1 && toybox 2>/dev/null | tr ' ' '\n' 2>/dev/null | grep -qx nc; then
+  NC='toybox nc'
+elif command -v busybox >/dev/null 2>&1 && busybox 2>/dev/null | tr ' ,' '\n\n' 2>/dev/null | grep -qx nc; then
+  NC='busybox nc'
+else
+  NC=''
+fi
+
 # Tamaño de un archivo en bytes.
 bytes() { echo $(($(wc -c < "$1" 2>/dev/null || echo 0))); }
 
@@ -94,8 +106,9 @@ http() {
   _largo=0
   [ -n "$3" ] && _largo=$(bytes "$3")
   rm -f "$T/fifo"
+  [ -n "$NC" ] || { HTTP_STATUS=000; return 1; }
   mkfifo "$T/fifo" 2>/dev/null || mknod "$T/fifo" p 2>/dev/null || { HTTP_STATUS=000; return 1; }
-  con_tiempo "$HTTP_TIEMPO" nc -w 15 "$PANEL_HOST" "$PANEL_PUERTO" < "$T/fifo" > "$5" 2>/dev/null &
+  con_tiempo "$HTTP_TIEMPO" $NC -w 15 "$PANEL_HOST" "$PANEL_PUERTO" < "$T/fifo" > "$5" 2>/dev/null &
   _pid=$!
   exec 3> "$T/fifo"
   printf '%s %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: iptv-agente/%s\r\nAuthorization: Bearer %s\r\nContent-Type: text/plain\r\nContent-Length: %s\r\nConnection: close\r\n' \
@@ -464,7 +477,11 @@ case $1 in
       [ -n "$ORDEN" ] && ejecutar_orden "$ORDEN" "$ORDEN_TIPO" "$ORDEN_TIEMPO"
       exit 0
     fi
-    echo "No se pudo hablar con $PANEL (HTTP $HTTP_STATUS)"
+    if [ -z "$NC" ]; then
+      echo "Este equipo no trae nc (ni suelto, ni en toybox o busybox): el agente no puede hablar con el panel."
+    else
+      echo "No se pudo hablar con $PANEL (HTTP $HTTP_STATUS)"
+    fi
     exit 1
     ;;
   estado) estado; inventario ;;

@@ -106,7 +106,8 @@ export async function recordDeviceSeen(req, user, activity) {
 
     const throttleKey = `${uid}|${user.id}|${ip}`;
     const last = lastWrite.get(throttleKey);
-    if (WRITE_THROTTLE_MS > 0 && last && Date.now() - last < WRITE_THROTTLE_MS) return null;
+    // Aunque no toque escribir, se devuelve el equipo: quien llama lo usa (p. ej. la tarea del agente).
+    if (WRITE_THROTTLE_MS > 0 && last && Date.now() - last < WRITE_THROTTLE_MS) return findByUid(uid);
     lastWrite.set(throttleKey, Date.now());
     if (lastWrite.size > 50_000) lastWrite.clear();
 

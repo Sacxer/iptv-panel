@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BellOff, Building2, Combine, Eye, Pencil, Search, SearchCheck, Shapes, Trash2, UserMinus, UserRoundPlus, Archive, X } from 'lucide-react';
+import { BellOff, Building2, Combine, Eye, Pencil, Search, SearchCheck, Shapes, Trash2, UserMinus, UserRoundPlus, Archive, Radio, X } from 'lucide-react';
 import { api, errorMessage } from '../../api';
 import { useAsync } from '../../hooks/useAsync';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -226,6 +226,44 @@ export function DevicesTab({ filters, setFilters, clientLabel, canEdit, paused, 
     }
   };
 
+  /**
+   * Instalar el agente de control remoto a través de la app del equipo: el panel deja la tarea apuntada y
+   * la app la recoge en su siguiente consulta al portal (no hace falta llegar a la red del cliente).
+   */
+  const instalarAgente = async (d: Device) => {
+    const ok = await confirm({
+      title: 'Instalar el agente de control remoto',
+      message: (
+        <>
+          La próxima vez que <strong>{d.display_name}</strong> consulte al portal, la app descargará el agente y lo
+          instalará. El equipo se reinicia al terminar y queda en <strong>Control remoto</strong>.
+          <br />
+          <br />
+          Solo funciona en TV box con permisos de root. Si no los tiene, el panel lo dirá y el equipo sigue igual.
+        </>
+      ),
+      confirmText: 'Instalar',
+    });
+    if (!ok) return;
+    try {
+      await api.devices.agentInstall(d.id);
+      toast.success('Listo: se instalará cuando el equipo consulte al portal');
+      void list.reload(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const quitarInstalacion = async (d: Device) => {
+    try {
+      await api.devices.agentInstallCancel(d.id);
+      toast.success('Instalación cancelada');
+      void list.reload(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
   const remove = async (d: Device) => {
     const ok = await confirm({
       title: 'Eliminar dispositivo',
@@ -347,6 +385,17 @@ export function DevicesTab({ filters, setFilters, clientLabel, canEdit, paused, 
                   icon: <Archive size={15} />,
                   onClick: () => void setInventory(d, 'retired', 'Dispositivo retirado'),
                   hidden: d.inventory_status === 'retired',
+                },
+                {
+                  label: d.agent_install === 'pending' || d.agent_install === 'running'
+                    ? 'Cancelar la instalación del agente'
+                    : 'Instalar agente de control remoto',
+                  icon: <Radio size={15} />,
+                  onClick: () => void (d.agent_install === 'pending' || d.agent_install === 'running'
+                    ? quitarInstalacion(d)
+                    : instalarAgente(d)),
+                  hidden: d.app_distribution === 'play' || d.app_distribution === 'tizen' || d.app_distribution === 'webos' || !d.app,
+                  divider: true,
                 },
                 { label: 'Eliminar', icon: <Trash2 size={15} />, onClick: () => void remove(d), danger: true, divider: true },
               ]}

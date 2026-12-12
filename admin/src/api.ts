@@ -464,6 +464,9 @@ export const api = {
     update: (id: number, input: Partial<DeviceInput>) => put<Device>(`/devices/${id}`, input),
     remove: (id: number) => del(`/devices/${id}`),
     assign: (id: number, userId: number | null) => post<Device>(`/devices/${id}/assign`, { user_id: userId }),
+    // Instalar el agente de control remoto a través de la app del equipo (sin ADB).
+    agentInstall: (id: number) => post<Device>(`/devices/${id}/agent-install`),
+    agentInstallCancel: (id: number) => del<Device>(`/devices/${id}/agent-install`),
     check: () => post<DeviceCheckResult>('/devices/check'),
     duplicates: () => get<DeviceDuplicates>('/devices/duplicates'),
     ids: (filter: DeviceFilterParams) => get<DeviceIdsResult>('/devices/ids', { ...filter }),

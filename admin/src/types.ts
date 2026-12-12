@@ -1136,6 +1136,8 @@ export type DeviceInventoryStatus = 'available' | 'assigned' | 'review' | 'retir
 export type DeviceActivity = 'xtream_api' | 'm3u' | 'stream' | 'app';
 export type DeviceSource = 'auto' | 'manual';
 
+export type AgentInstallState = '' | 'pending' | 'running' | 'done' | 'failed';
+
 export interface Device {
   id: number;
   name: string;
@@ -1147,6 +1149,12 @@ export interface Device {
   model: string;
   os: string;
   app: string;
+  app_version?: string;
+  app_distribution?: string;
+  /** Instalar el agente de control remoto en este equipo. */
+  agent_install: AgentInstallState;
+  agent_install_log: string;
+  agent_install_at: number | null;
   mac: string;
   serial: string;
   device_id: string;

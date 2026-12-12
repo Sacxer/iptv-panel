@@ -751,6 +751,26 @@ const migrations = {
       await knex.schema.dropTableIfExists('deco_agents');
     },
   },
+  '016_agent_install_from_app': {
+    // Instalar el agente del control remoto a través de la app del equipo (sin ADB ni llegar a su red).
+    // El panel deja la tarea en el equipo; la app la recoge en su consulta normal al portal, instala el
+    // agente con root y responde cómo le fue.
+    async up(knex) {
+      await knex.schema.alterTable('devices', (t) => {
+        // '', 'pending' (el panel la pidió), 'running' (la app la recogió), 'done', 'failed'.
+        t.string('agent_install', 20).notNullable().defaultTo('');
+        t.text('agent_install_log');
+        t.bigInteger('agent_install_at');
+      });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('devices', (t) => {
+        t.dropColumn('agent_install');
+        t.dropColumn('agent_install_log');
+        t.dropColumn('agent_install_at');
+      });
+    },
+  },
 };
 
 export const migrationSource = {

@@ -363,6 +363,36 @@ class PortalContent {
 }
 
 /// Respuesta de `GET /api/client/info`.
+/// Archivo del agente que hay que descargar del portal.
+class AgentFile {
+  final String name;
+  final String path;
+  const AgentFile({required this.name, required this.path});
+}
+
+/// Tarea que manda el panel: instalar el agente de control remoto en este equipo.
+/// Llega en `/api/client/info` solo cuando el administrador la pidió para este TV box.
+class AgentInstallTask {
+  /// Contenido de agente.conf (dirección del portal y clave de registro).
+  final String conf;
+  final List<AgentFile> files;
+
+  const AgentInstallTask({required this.conf, this.files = const []});
+
+  static AgentInstallTask? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final j = asMap(json);
+    final conf = str(j['conf']);
+    final files = asList(j['files'])
+        .map((f) => asMap(f))
+        .map((f) => AgentFile(name: str(f['name']), path: str(f['url'])))
+        .where((f) => f.name.isNotEmpty && f.path.isNotEmpty)
+        .toList();
+    if (conf.isEmpty || files.isEmpty) return null;
+    return AgentInstallTask(conf: conf, files: files);
+  }
+}
+
 class PortalInfo {
   final String serverName;
   final PortalUser user;
@@ -379,6 +409,9 @@ class PortalInfo {
   /// se muestra lo que haya).
   final PortalContent? content;
 
+  /// Instalar el agente de control remoto en este equipo (`null` casi siempre).
+  final AgentInstallTask? agentInstall;
+
   const PortalInfo({
     this.serverName = '',
     this.user = const PortalUser(),
@@ -389,6 +422,7 @@ class PortalInfo {
     this.unreadMessages = 0,
     this.server,
     this.content,
+    this.agentInstall,
   });
 
   PortalInfo copyWith({List<PortalMessage>? messages, int? unreadMessages}) =>
@@ -402,6 +436,7 @@ class PortalInfo {
         unreadMessages: unreadMessages ?? this.unreadMessages,
         server: server,
         content: content,
+        agentInstall: agentInstall,
       );
 
   factory PortalInfo.fromJson(dynamic json) {
@@ -423,6 +458,7 @@ class PortalInfo {
           messages.where((m) => !m.read).length,
       server: PortalServer.fromJson(j['server']),
       content: PortalContent.fromJson(j['content']),
+      agentInstall: AgentInstallTask.fromJson(j['agent_install']),
     );
   }
 }

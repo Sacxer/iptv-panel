@@ -5,6 +5,7 @@ import { adminOnly, isReseller } from '../../lib/auth.js';
 import { DEVICE_TYPES } from '../../lib/deviceDetect.js';
 import { logAction } from '../../lib/log.js';
 import { getSettings } from '../../lib/settings.js';
+import { cancelInstall, queueInstall } from '../../services/agentInstall.js';
 import {
   HttpError, bool, int, now, oneOf, paging,
 } from '../../lib/util.js';
@@ -54,6 +55,9 @@ async function serializeDevices(rows) {
       app_version: d.app_version || '',
       app_build: intOrNull(d.app_build),
       app_distribution: d.app_distribution || '',
+      agent_install: d.agent_install || '',
+      agent_install_log: d.agent_install_log || '',
+      agent_install_at: intOrNull(d.agent_install_at),
       mac: d.mac || '',
       serial: d.serial || '',
       device_id: d.uid?.startsWith('id:') ? d.uid.slice(3) : '',
@@ -394,6 +398,17 @@ router.post('/devices/:id/assign', adminOnly, async (req, res) => {
   }
   await logAction(req.admin, fields.user_id ? 'device.assign' : 'device.unassign', 'device', device.id, { user_id: fields.user_id });
   res.json((await serializeDevices([await db('devices').where({ id: device.id }).first()]))[0]);
+});
+
+/* Instalar el agente del control remoto a través de la app del equipo (sin ADB: el equipo lo descarga). */
+router.post('/devices/:id/agent-install', adminOnly, async (req, res) => {
+  const device = await loadDevice(req, req.params.id);
+  res.json((await serializeDevices([await queueInstall(device.id, req.admin)]))[0]);
+});
+
+router.delete('/devices/:id/agent-install', adminOnly, async (req, res) => {
+  const device = await loadDevice(req, req.params.id);
+  res.json((await serializeDevices([await cancelInstall(device.id, req.admin)]))[0]);
 });
 
 router.delete('/devices/:id', adminOnly, async (req, res) => {

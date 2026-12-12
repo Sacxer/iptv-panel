@@ -5,6 +5,24 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.4.0 · 2026-12-11
+- Dispositivos: en el menú de cada equipo, **Instalar agente de control remoto**. El panel deja la tarea
+  apuntada y la app del equipo la recoge en su siguiente consulta al portal: descarga el agente, lo instala
+  con root y reinicia. Sirve para los TV box de los clientes, a los que el servidor no puede llegar porque
+  están detrás del router de su casa (con **Instalar por red** solo se podía dentro de la misma red).
+- El detalle del equipo muestra cómo va («pendiente», «instalando», «instalado» o «no se pudo») y el texto
+  completo de lo que pasó en el equipo, para saber si le faltó root.
+- Se puede cancelar la tarea mientras el equipo no la haya recogido.
+- Agente: ahora funciona en los TV box que no traen el comando `nc` suelto (lo busca dentro de toybox o de
+  busybox). Antes el agente quedaba instalado pero no lograba hablar con el panel y no aparecía en Control
+  remoto. Comprobado en un Amlogic con Android 7.1.2.
+
+## App 1.0.5 · 2026-12-11
+- La app instala el agente de control remoto cuando el panel se lo pide, en TV box con root. Si el equipo no
+  da root a las aplicaciones, lo informa al panel y no toca nada.
+- Para saber si quedó bien se miran los archivos instalados en el equipo, no el texto del instalador: si el
+  agente quedó puesto pero todavía no alcanzó el panel, el panel lo dice así en vez de marcar un error.
+
 ## 1.3.0 · 2026-12-11
 - Control remoto: botón **Instalar por red**. El servidor busca los TV box con la depuración ADB abierta en el
   rango de red que indiques, muestra marca y modelo de los que encuentra y les instala el agente él mismo
