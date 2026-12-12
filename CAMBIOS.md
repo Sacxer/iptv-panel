@@ -32,6 +32,10 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 - En *Ajustes* se puede elegir cuántos segundos se mide cada canal (0 = no medir) y a partir de cuántos
   Mbps avisar.
 
+## App 1.0.9
+
+- La app le dice al portal la MAC del equipo. Así el panel lo reconoce siempre como el mismo aparato, aunque la ONU le cambie la IP o se reinstale la app: ya no aparece dos veces en la lista ni le gasta dos conexiones al cliente.
+
 ## App 1.0.8 · 2026-12-12
 
 - Se acabaron las pausas con «Cargando…» en medio del canal. La TV en vivo guarda ahora medio minuto de señal por delante (antes, un segundo), así los baches del proveedor o del WiFi de la casa no se ven. Medido en un canal real: la señal llega a tirones, de 0,1 a 11,5 Mbps de un segundo a otro.
