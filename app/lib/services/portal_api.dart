@@ -188,3 +188,111 @@ class PortalApi {
 
   void close() => _client.close();
 }
+
+/// Cuenta que el portal entrega al canjear un código de activación.
+class ActivationResult {
+  final String serverUrl;
+  final String serverName;
+  final String username;
+  final String password;
+
+  const ActivationResult({
+    required this.serverUrl,
+    required this.serverName,
+    required this.username,
+    required this.password,
+  });
+}
+
+/// Lo que el portal dice que pasó, si lo dice en JSON (`{"error": "…"}`).
+String _motivoDelPortal(String body) {
+  try {
+    return str(asMap(jsonDecode(body))['error']).trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Canje del código de activación: seis dígitos y el equipo queda con su cuenta.
+///
+/// No necesita usuario ni contraseña (es justo lo que viene a buscar), así que va aparte del
+/// resto de la API de portal.
+Future<ActivationResult> activarConCodigo({
+  required String serverUrl,
+  required String code,
+  http.Client? client,
+}) async {
+  final endpoint = ServerEndpoint(serverUrl);
+  final http.Client c = client ?? http.Client();
+  try {
+    final res = await c
+        .post(
+          Uri.parse('${endpoint.url}/api/client/activate'),
+          headers: {
+            ...Device.headers,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'code': code.replaceAll(RegExp(r'\D'), '')}),
+        )
+        .timeout(AppConfig.apiTimeout);
+    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    if (res.statusCode != 200) {
+      // El portal explica qué pasó con el código (ya usado, vencido, anulado, cuenta
+      // suspendida…). Eso es justo lo que el cliente necesita leer en pantalla.
+      final motivo = _motivoDelPortal(body);
+      if (motivo.isNotEmpty) {
+        throw ApiException(motivo, statusCode: res.statusCode, kind: ApiErrorKind.http);
+      }
+      // Contestó algo que no es del portal (por ejemplo el XtreamUI viejo en ese puerto, o una
+      // página de error): se trata como dirección equivocada para poder probar la siguiente.
+      throw ApiException(
+        'En esa dirección no responde el portal',
+        statusCode: res.statusCode,
+        kind: ApiErrorKind.network,
+      );
+    }
+    final j = asMap(jsonDecode(body));
+    final user = asMap(j['user']);
+    final usuario = str(user['username']);
+    final clave = str(user['password']);
+    if (usuario.isEmpty || clave.isEmpty) {
+      throw const ApiException('El portal no devolvió la cuenta del cliente');
+    }
+    return ActivationResult(
+      serverUrl: endpoint.url,
+      serverName: str(j['server_name']),
+      username: usuario,
+      password: clave,
+    );
+  } catch (e) {
+    throw ApiException.from(e);
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
+/// Activa el equipo probando las direcciones que trae la app, en orden, hasta que una sea el
+/// portal de verdad. Si el portal contesta que el código no sirve, no se prueba ninguna más:
+/// ese mensaje es el que el cliente tiene que leer.
+Future<ActivationResult> activarEnPortalPropio({
+  required String code,
+  List<String>? urls,
+  http.Client? client,
+}) async {
+  final direcciones = urls ?? AppConfig.portalUrls;
+  if (direcciones.isEmpty) {
+    throw const ApiException('Esta app no trae la dirección del servidor');
+  }
+  ApiException? ultimo;
+  for (final url in direcciones) {
+    try {
+      return await activarConCodigo(serverUrl: url, code: code, client: client);
+    } on ApiException catch (e) {
+      ultimo = e;
+      final contestoElPortal = e.kind != ApiErrorKind.network && e.kind != ApiErrorKind.timeout;
+      if (contestoElPortal) rethrow;
+    }
+  }
+  throw ultimo ?? const ApiException('No se pudo conectar con el servidor');
+}

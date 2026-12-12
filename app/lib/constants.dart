@@ -12,6 +12,29 @@ class AppConfig {
   /// ver `Device.appVersion`).
   static const String appVersion = '1.0.3';
 
+  /// Direcciones del portal que trae la app adentro, en orden de preferencia.
+  ///
+  /// Con esto el cliente solo escribe su código de activación: no hay que teclear la dirección del
+  /// servidor. La búsqueda en la red local no sirve aquí, porque la difusión no sale de la ONU del
+  /// cliente y el portal está en otra subred.
+  ///
+  /// Se puede cambiar al compilar, separando con comas:
+  /// `flutter build apk --dart-define=PORTAL_URLS=http://mi.portal:9200,http://otra:25461`
+  static const String _portalUrls = String.fromEnvironment(
+    'PORTAL_URLS',
+    defaultValue: 'http://192.168.30.100:9200,http://192.168.30.100:25461',
+  );
+
+  /// Lista limpia de direcciones del portal (sin vacíos ni barras finales).
+  static List<String> get portalUrls => _portalUrls
+      .split(',')
+      .map((s) => s.trim().replaceAll(RegExp(r'/+$'), ''))
+      .where((s) => s.isNotEmpty)
+      .toList();
+
+  /// `true` si la app trae el portal adentro (entonces el inicio es solo con el código).
+  static bool get tienePortalPropio => portalUrls.isNotEmpty;
+
   /// Base del User-Agent (se completa con sistema y modelo en `Device.userAgent`).
   static const String userAgentBase = 'IPTVPlayer/1.0';
 

@@ -837,6 +837,31 @@ const migrations = {
       await knex.schema.dropTableIfExists('stream_views');
     },
   },
+
+  '021_activation_codes': {
+    // Códigos de activación: el instalador escribe seis dígitos en la app y queda conectada, sin
+    // teclear direcciones ni contraseñas. De un solo uso y con vencimiento.
+    async up(knex) {
+      await knex.schema.createTable('activation_codes', (t) => {
+        t.increments('id');
+        t.string('code', 12).notNullable().unique();
+        t.integer('user_id').unsigned().notNullable().references('users.id').onDelete('CASCADE').index();
+        t.integer('created_by').nullable();
+        t.string('created_by_username', 64);
+        t.bigInteger('created_at').notNullable();
+        t.bigInteger('expires_at').nullable().index();
+        t.bigInteger('used_at').nullable();
+        t.string('used_ip', 64);
+        t.string('used_mac', 32);
+        t.string('used_device', 120);
+        t.boolean('revoked').notNullable().defaultTo(false);
+        t.string('note', 200);
+      });
+    },
+    async down(knex) {
+      await knex.schema.dropTableIfExists('activation_codes');
+    },
+  },
 };
 
 export const migrationSource = {

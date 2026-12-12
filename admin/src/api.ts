@@ -127,6 +127,8 @@ import type {
   DecoSetup,
   MostWatched,
   RelayOverview,
+  ActivationCode,
+  NewActivationCode,
 } from './types';
 
 const BASE = '/api/admin';
@@ -366,6 +368,10 @@ export const api = {
     bulk: (input: UserBulkInput) => post<AffectedResponse>('/users/bulk', input),
     connections: (id: number) => get<Connection[]>(`/users/${id}/connections`),
     access: (id: number) => get<UserAccess>(`/users/${id}/m3u-url`),
+    activationCodes: (id: number) => get<ActivationCode[]>(`/users/${id}/activation-codes`),
+    createActivationCode: (id: number, input?: { hours?: number; note?: string }) =>
+      post<NewActivationCode>(`/users/${id}/activation-code`, input ?? {}),
+    revokeActivationCode: (id: number, codeId: number) => del(`/users/${id}/activation-codes/${codeId}`),
   },
 
   packages: {

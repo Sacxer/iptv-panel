@@ -7,6 +7,7 @@ import { serializeUser, serializeUsers } from '../../lib/serialize.js';
 import { getSettings } from '../../lib/settings.js';
 import { deleteAutoDevicesOf } from '../../services/devices.js';
 import { publicBaseUrl } from '../../services/network.js';
+import { crearCodigo, listarCodigos, revocarCodigo } from '../../services/activacion.js';
 import {
   HttpError, addDuration, bool, chunk, idList, int, now, oneOf, paging, randomString,
 } from '../../lib/util.js';
@@ -310,6 +311,37 @@ router.get('/:id/m3u-url', async (req, res) => {
     epg_url: `${base}/xmltv.php?${qs}`,
     xtream: { server: base, username: user.username, password: user.password },
   });
+});
+
+/* ------------------------- Códigos de activación de la app ------------------------- */
+
+/** Crea el código de seis dígitos para que el cliente solo lo escriba en la app. */
+router.post('/:id/activation-code', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const codigo = await crearCodigo({
+    userId: user.id,
+    admin: req.admin,
+    horas: req.body?.hours,
+    nota: req.body?.note,
+  });
+  await logAction(req.admin, 'user.activation_code', 'user', user.id, { hours: codigo.hours });
+  res.status(201).json(codigo);
+});
+
+/** Los códigos de ese cliente: vigentes, usados, vencidos y anulados. */
+router.get('/:id/activation-codes', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  res.json(await listarCodigos({ userId: user.id }));
+});
+
+/** Anula un código que no se haya usado. */
+router.delete('/:id/activation-codes/:codeId', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const codigos = await listarCodigos({ userId: user.id, limite: 200 });
+  if (!codigos.some((c) => c.id === Number(req.params.codeId))) throw new HttpError(404, 'Código no encontrado');
+  await revocarCodigo(req.params.codeId);
+  await logAction(req.admin, 'user.activation_code_revoked', 'user', user.id, { code_id: Number(req.params.codeId) });
+  res.json({ ok: true });
 });
 
 export default router;

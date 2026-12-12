@@ -8,6 +8,7 @@ import '../services/storage.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/focusable_card.dart';
+import 'activation_screen.dart';
 import 'profile_form_screen.dart';
 import 'session_loader_screen.dart';
 
@@ -45,6 +46,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   void _open(Profile p) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SessionLoaderScreen(profile: p)),
+    );
+  }
+
+  /// Activación con código: lo normal en los equipos del operador.
+  Future<void> _activar() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ActivationScreen()),
     );
   }
 
@@ -165,18 +173,43 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               const SizedBox(height: 22),
               Expanded(
                 child: profiles.isEmpty
-                    ? EmptyView(
-                        icon: Icons.person_add_alt_1_outlined,
-                        message:
-                            'Aún no hay perfiles.\nAgregue su cuenta Xtream Codes o una lista M3U para comenzar.',
-                        action: TvButton(
-                          label: 'Agregar perfil',
-                          icon: Icons.add,
-                          primary: true,
-                          autofocus: true,
-                          onPressed: () => _edit(),
-                        ),
-                      )
+                    ? AppConfig.tienePortalPropio
+                        ? EmptyView(
+                            icon: Icons.password_rounded,
+                            message:
+                                'Escriba el código de seis dígitos que le dio su proveedor y la app queda lista.',
+                            action: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TvButton(
+                                  label: 'Activar con código',
+                                  icon: Icons.check_rounded,
+                                  primary: true,
+                                  autofocus: true,
+                                  onPressed: () => _activar(),
+                                ),
+                                const SizedBox(height: 10),
+                                TvButton(
+                                  label: 'Configurar a mano',
+                                  icon: Icons.tune,
+                                  dense: true,
+                                  onPressed: () => _edit(),
+                                ),
+                              ],
+                            ),
+                          )
+                        : EmptyView(
+                            icon: Icons.person_add_alt_1_outlined,
+                            message:
+                                'Aún no hay perfiles.\nAgregue su cuenta Xtream Codes o una lista M3U para comenzar.',
+                            action: TvButton(
+                              label: 'Agregar perfil',
+                              icon: Icons.add,
+                              primary: true,
+                              autofocus: true,
+                              onPressed: () => _edit(),
+                            ),
+                          )
                     : SingleChildScrollView(
                         clipBehavior: Clip.none,
                         padding: const EdgeInsets.all(8),
@@ -195,6 +228,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                                     ? _options(profiles[i])
                                     : _open(profiles[i]),
                                 onLongPress: () => _options(profiles[i]),
+                              ),
+                            if (AppConfig.tienePortalPropio)
+                              _AddCard(
+                                width: narrow ? double.infinity : 250,
+                                onTap: () => _activar(),
+                                icon: Icons.password_rounded,
+                                label: 'Activar con código',
                               ),
                             _AddCard(
                               width: narrow ? double.infinity : 250,
@@ -306,7 +346,14 @@ class _ProfileCard extends StatelessWidget {
 class _AddCard extends StatelessWidget {
   final double width;
   final VoidCallback onTap;
-  const _AddCard({required this.width, required this.onTap});
+  final IconData icon;
+  final String label;
+  const _AddCard({
+    required this.width,
+    required this.onTap,
+    this.icon = Icons.add,
+    this.label = 'Agregar perfil',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -317,14 +364,15 @@ class _AddCard extends StatelessWidget {
         onTap: onTap,
         color: AppColors.surface,
         borderRadius: 16,
-        semanticLabel: 'Agregar perfil',
-        child: const Column(
+        semanticLabel: label,
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_circle_outline, size: 40, color: AppColors.accent),
-            SizedBox(height: 10),
-            Text('Agregar perfil',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            Icon(icon == Icons.add ? Icons.add_circle_outline : icon,
+                size: 40, color: AppColors.accent),
+            const SizedBox(height: 10),
+            Text(label,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           ],
         ),
       ),

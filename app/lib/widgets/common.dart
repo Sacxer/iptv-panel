@@ -215,6 +215,11 @@ class TvTextField extends StatefulWidget {
   final Widget? suffix;
   final String? errorText;
 
+  /// Para campos como el código de activación: dígitos grandes y centrados.
+  final bool big;
+  final int? maxLength;
+  final List<TextInputFormatter>? inputFormatters;
+
   const TvTextField({
     super.key,
     required this.controller,
@@ -230,6 +235,9 @@ class TvTextField extends StatefulWidget {
     this.prefixIcon,
     this.suffix,
     this.errorText,
+    this.big = false,
+    this.maxLength,
+    this.inputFormatters,
   });
 
   @override
@@ -373,8 +381,14 @@ class _TvTextFieldState extends State<TvTextField> {
           onTapOutside: (_) => _soltar(),
           autocorrect: false,
           enableSuggestions: !widget.obscure,
-          style: const TextStyle(fontSize: 16),
+          maxLength: widget.maxLength,
+          inputFormatters: widget.inputFormatters,
+          textAlign: widget.big ? TextAlign.center : TextAlign.start,
+          style: widget.big
+              ? const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: 10)
+              : const TextStyle(fontSize: 16),
           decoration: InputDecoration(
+            counterText: widget.maxLength != null ? '' : null,
             labelText: widget.label,
             hintText: marcado && widget.hint == null
                 ? 'Pulse OK para escribir'

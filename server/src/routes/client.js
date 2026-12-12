@@ -15,6 +15,9 @@ import { renderPlaceholders } from '../services/reminders.js';
 import { checkUpdate, countDownload, releaseFile } from '../services/appReleases.js';
 import { activeClientPorts } from '../services/listeners.js';
 import { portalId, portalIdentity } from '../services/portalAddresses.js';
+import { canjear } from '../services/activacion.js';
+import { createAttemptLimiter } from '../lib/auth.js';
+import { normalizeMac } from '../lib/deviceDetect.js';
 
 const router = Router();
 
@@ -85,6 +88,42 @@ router.get('/app-update/download/:fileId', async (req, res) => {
   // Las descargas reanudadas (Range) no cuentan otra vez.
   if (!req.headers.range || /^bytes=0-/.test(req.headers.range)) await countDownload(file.id);
   res.download(path, file.filename, { headers: { 'Content-Type': 'application/vnd.android.package-archive' } });
+});
+
+// Para que nadie pruebe códigos a lo bestia: unos pocos intentos fallidos por dirección.
+const limitadorCodigos = createAttemptLimiter({ max: 10, windowSeconds: 600 });
+
+/**
+ * Canje del código de activación. La app trae la dirección del portal adentro, así que con los
+ * seis dígitos recibe la cuenta y queda conectada: el instalador no teclea nada más.
+ */
+router.post('/activate', async (req, res) => {
+  const ip = clientIp(req);
+  limitadorCodigos.check(ip);
+  const cuerpo = { ...(req.body || {}), ...req.query };
+  let resultado;
+  try {
+    resultado = await canjear(cuerpo.code ?? cuerpo.codigo, {
+      ip,
+      mac: normalizeMac(req.get('x-device-mac') || cuerpo.mac),
+      deviceId: req.get('x-device-id') || cuerpo.device_id || '',
+      userAgent: req.get('user-agent') || '',
+    });
+  } catch (err) {
+    // Solo los códigos errados cuentan como intento; un código vencido o ya usado no es un ataque.
+    if (err.status === 400 || err.status === 404) limitadorCodigos.fail(ip);
+    throw err;
+  }
+  limitadorCodigos.reset(ip);
+  const { user } = resultado;
+  const settings = await getSettings();
+  await recordDeviceSeen(req, user, 'app');
+  res.json({
+    ok: true,
+    server_name: settings.server_name,
+    server: await portalIdentity(req, { forApp: true }),
+    user: { username: user.username, password: user.password },
+  });
 });
 
 router.get('/info', async (req, res) => {

@@ -5,6 +5,15 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.9.0 · 2026-12-12
+
+- **Códigos de activación.** En *Clientes → Datos de acceso* se genera un **código de seis dígitos**: el cliente lo escribe en la app y queda conectado, sin teclear la dirección del servidor, ni el usuario, ni la contraseña. Sirve una sola vez, vence (72 horas de fábrica), se puede anular, y queda anotado a qué equipo y MAC se canjeó. Generar uno nuevo anula el anterior sin usar, y nadie puede probar códigos a lo bestia: diez intentos errados por dirección y queda bloqueada un rato.
+
+## App 1.1.0
+
+- **Activar con el código y nada más.** La app trae adentro la dirección del portal, así que la pantalla de inicio pide solo los seis dígitos. Si el portal atiende en varios puertos, los prueba en orden hasta dar con el suyo (y si en uno de ellos contesta otro programa, sigue con el siguiente). Queda la opción «Configurar a mano» para quien la necesite.
+- Los dígitos se escriben con el control del televisor como en el resto de la app (OK abre el teclado), y el mensaje que sale en pantalla es el del portal: «ese código ya se usó», «ya venció», «el servicio está suspendido».
+
 ## 1.8.0 · 2026-12-12
 
 - **Canales siempre encendidos.** El portal puede mantener prendida su copia de los canales que elijas, aunque en ese momento nadie los esté viendo: el cliente que entra arranca al instante, sin esperar a que el proveedor responda, y el proveedor ve una sola conexión estable en vez de decenas que se abren y se cierran. Se marca canal por canal («Siempre encendido» en el modo de entrega Relé) o se deja que el panel escoja solo **los más vistos**. En *Ajustes → Transmisión* se ponen el tope de canales, los días de historial y el horario (por ejemplo, solo de 6 de la tarde a medianoche), porque un canal mantenido encendido gasta ancho de banda las 24 horas. Si el canal no responde o no manda video continuo, no se insiste: se suelta y se reintenta media hora después.

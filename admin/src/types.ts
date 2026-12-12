@@ -638,6 +638,36 @@ export type SettingsInput = Partial<Omit<Settings, 'xtream_db'>> & {
   xtream_db?: Partial<Omit<XtreamDbSettings, 'password_set'>> & { password?: string };
 };
 
+// ---------- Códigos de activación de la app ----------
+
+export type ActivationCodeStatus = 'vigente' | 'usado' | 'vencido' | 'anulado';
+
+export interface ActivationCode {
+  id: number;
+  code: string;
+  user_id: number;
+  username: string | null;
+  created_at: number;
+  created_by_username: string | null;
+  expires_at: number | null;
+  used_at: number | null;
+  used_ip: string | null;
+  used_mac: string | null;
+  used_device: string | null;
+  revoked: boolean;
+  note: string | null;
+  status: ActivationCodeStatus;
+}
+
+export interface NewActivationCode {
+  id: number;
+  code: string;
+  user_id: number;
+  username: string;
+  expires_at: number;
+  hours: number;
+}
+
 // ---------- Relé compartido ----------
 
 export interface RelayLive {

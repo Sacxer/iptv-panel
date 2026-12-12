@@ -9,7 +9,7 @@ import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
 import { Alert, CopyButton, CopyField, EmptyState, ErrorState, FormField, PageLoader, Select, Spinner } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
-import type { ContentSection, Package, TimeUnit, User } from '../../types';
+import type { ActivationCode, ContentSection, Package, TimeUnit, User } from '../../types';
 import { DeviceIcon } from '../../components/DeviceIcon';
 import { Badge } from '../../components/ui';
 import { DEVICE_INVENTORY, DEVICE_OWNERSHIP, DEVICE_TYPE_LABEL } from '../../utils/labels';
@@ -315,6 +315,106 @@ export function ContentSectionsModal({
 
 // ---------- Datos de acceso ----------
 
+/**
+ * Código de activación: seis dígitos para que el instalador no teclee dirección ni contraseña en
+ * la app. De un solo uso y con vencimiento.
+ */
+function CodigoActivacion({ user }: { user: User | null }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [codigos, setCodigos] = useState<ActivationCode[] | null>(null);
+  const [horas, setHoras] = useState('72');
+  const [trabajando, setTrabajando] = useState(false);
+
+  const cargar = async (id: number) => {
+    try {
+      setCodigos(asList(await api.users.activationCodes(id)));
+    } catch {
+      setCodigos([]);
+    }
+  };
+
+  useEffect(() => {
+    if (user) void cargar(user.id);
+  }, [user?.id]);
+
+  if (!user) return null;
+  const vigente = codigos?.find((c) => c.status === 'vigente') ?? null;
+  const usados = (codigos ?? []).filter((c) => c.status !== 'vigente').slice(0, 3);
+
+  const generar = async () => {
+    setTrabajando(true);
+    try {
+      await api.users.createActivationCode(user.id, { hours: Number(horas) || 72 });
+      await cargar(user.id);
+      toast.success('Código listo: dícteselo al instalador');
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  const anular = async (c: ActivationCode) => {
+    if (!(await confirm({ title: 'Anular el código', message: `El código ${c.code} dejará de servir.`, confirmText: 'Anular' }))) return;
+    try {
+      await api.users.revokeActivationCode(user.id, c.id);
+      await cargar(user.id);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  return (
+    <div className="stack">
+      <Alert tone="blue" icon={<Info size={18} />}>
+        <strong>Activar la app con un código.</strong> En la app de {`${'PTOVS'}`} el cliente solo escribe estos seis
+        dígitos: no hay que teclear la dirección del servidor, ni el usuario, ni la contraseña. Sirve una sola vez.
+      </Alert>
+      {vigente ? (
+        <div className="stack">
+          <CopyField label="Código de activación" value={vigente.code} />
+          <p className="muted text-xs no-margin">
+            {vigente.expires_at ? `Vence el ${formatDateTime(vigente.expires_at)}. ` : ''}
+            Al usarse queda anotado en qué equipo.
+          </p>
+          <div className="row">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void generar()} disabled={trabajando}>
+              Cambiar por uno nuevo
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void anular(vigente)}>
+              Anular
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <FormField label="Vence en (horas)">
+            <input className="input input-narrow" type="number" min={1} max={720} value={horas} onChange={(e) => setHoras(e.target.value)} />
+          </FormField>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void generar()} disabled={trabajando}>
+            {trabajando ? 'Generando…' : 'Generar código'}
+          </button>
+        </div>
+      )}
+      {usados.length > 0 && (
+        <details>
+          <summary className="muted text-xs">Códigos anteriores</summary>
+          <ul className="muted text-xs">
+            {usados.map((c) => (
+              <li key={c.id}>
+                {c.code} · {c.status}
+                {c.used_at ? ` el ${formatDateTime(c.used_at)}` : ''}
+                {c.used_mac ? ` · ${c.used_mac}` : ''}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function UserAccessModal({ user, onClose }: { user: User | null; onClose: () => void }) {
   const { data, loading, error, reload } = useAsync(
     async () => (user ? api.users.access(user.id) : null),
@@ -350,6 +450,7 @@ export function UserAccessModal({ user, onClose }: { user: User | null; onClose:
         <ErrorState message={error} onRetry={() => void reload()} />
       ) : data ? (
         <div className="stack">
+          <CodigoActivacion user={user} />
           <p className="muted text-sm">
             Para apps compatibles con Xtream Codes (IPTV Smarters, TiviMate, XCIPTV…) usa servidor, usuario y contraseña.
             Para reproductores genéricos usa la lista M3U.
