@@ -26,6 +26,9 @@ class Rele {
     this.urls = urls;
     this.opciones = opciones;
     this.clientes = new Set();
+    // Un relé fijo se queda encendido aunque nadie lo esté viendo: así el primero que entra
+    // arranca al instante y el origen ve una sola conexión estable.
+    this.fijo = false;
     this.buffer = [];
     this.bufferBytes = 0;
     this.bytesEntrada = 0;
@@ -128,6 +131,7 @@ class Rele {
 
   sale(res) {
     this.clientes.delete(res);
+    if (this.fijo) return;
     if (this.clientes.size === 0 && !this.temporizadorApagado) {
       // Se deja encendido un rato: quien cambia de canal y vuelve no hace reconectar el origen.
       this.temporizadorApagado = setTimeout(() => this.apagar(), this.opciones.esperaApagadoMs);
@@ -208,10 +212,50 @@ export async function serveFromRelay(req, res, { streamId, urls, settings }) {
   return undefined;
 }
 
+/**
+ * Deja un canal encendido sin que nadie lo esté viendo («siempre encendido»). Devuelve si el
+ * origen sirve para repartir: un HLS o una página de error no, y a ese canal no se insiste.
+ */
+export async function encender(streamId, urls, settings) {
+  let rele = reles.get(streamId);
+  if (!rele || !rele.vivo) {
+    rele = new Rele(streamId, urls, opcionesDe(settings));
+    reles.set(streamId, rele);
+  }
+  rele.fijo = true;
+  clearTimeout(rele.temporizadorApagado);
+  rele.temporizadorApagado = null;
+  if (rele.sirve === null) await Promise.race([rele.listo, new Promise((r) => setTimeout(r, 8000))]);
+  if (rele.sirve === false) {
+    // No es video continuo: no tiene sentido mantenerlo prendido.
+    rele.fijo = false;
+    rele.apagar();
+    return { ok: false, motivo: 'no_es_video_continuo' };
+  }
+  if (rele.sirve === null) {
+    // Ni una fuente respondió. No se deja reintentando: el proveedor no necesita que lo
+    // llamemos cada diez segundos por un canal caído.
+    rele.fijo = false;
+    if (rele.clientes.size === 0) rele.apagar();
+    return { ok: false, motivo: 'sin_respuesta' };
+  }
+  return { ok: true, conectado: rele.conectado, viendo: rele.clientes.size };
+}
+
+/** Quita el «siempre encendido»: si nadie lo está viendo, se apaga tras la espera de costumbre. */
+export function soltar(streamId) {
+  const rele = reles.get(streamId);
+  if (!rele || !rele.fijo) return false;
+  rele.fijo = false;
+  if (rele.clientes.size === 0) rele.apagar();
+  return true;
+}
+
 /** Para el panel: qué canales están encendidos, cuánta gente los ve y cuánto se ahorra. */
 export function relayStats() {
   return [...reles.values()].map((r) => ({
     stream_id: r.streamId,
+    always_on: Boolean(r.fijo),
     viewers: r.clientes.size,
     connected: r.conectado,
     uptime_seconds: Math.round((Date.now() - r.desde) / 1000),
@@ -222,6 +266,6 @@ export function relayStats() {
 
 /** Apaga todos los relés (al cerrar el servidor y en las pruebas). */
 export function stopRelays() {
-  for (const r of [...reles.values()]) r.apagar();
+  for (const r of [...reles.values()]) { r.fijo = false; r.apagar(); }
   reles.clear();
 }

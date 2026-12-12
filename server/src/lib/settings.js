@@ -46,6 +46,15 @@ export const DEFAULT_SETTINGS = {
   relay_buffer_mb: 2,            // lo que se guarda para que el que llega arranque enseguida
   relay_max_backlog_mb: 8,       // a un cliente que no da abasto se le corta al pasar de aquí
   relay_linger_seconds: 30,      // cuánto sigue encendido el canal sin nadie viéndolo
+
+  // Canales siempre encendidos: el portal mantiene su copia prendida para que el cliente
+  // arranque al instante. Solo aplica a los canales entregados por relé.
+  warm_enabled: false,
+  warm_top: 0,                   // además de los marcados, los N más vistos (0 = ninguno)
+  warm_days: 7,                  // cuánto se mira atrás para saber los más vistos
+  warm_max_channels: 10,         // tope, para no gastar internet de más
+  warm_from_hour: 0,             // horario (hora del operador); iguales = todo el día
+  warm_to_hour: 0,
   // Cortes: manual (solo portal) | external (clientes vinculados los controla la plataforma) | both
   cut_mode: 'manual',
   billing_integration: {

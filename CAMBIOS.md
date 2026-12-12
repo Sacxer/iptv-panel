@@ -5,6 +5,12 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.8.0 · 2026-12-12
+
+- **Canales siempre encendidos.** El portal puede mantener prendida su copia de los canales que elijas, aunque en ese momento nadie los esté viendo: el cliente que entra arranca al instante, sin esperar a que el proveedor responda, y el proveedor ve una sola conexión estable en vez de decenas que se abren y se cierran. Se marca canal por canal («Siempre encendido» en el modo de entrega Relé) o se deja que el panel escoja solo **los más vistos**. En *Ajustes → Transmisión* se ponen el tope de canales, los días de historial y el horario (por ejemplo, solo de 6 de la tarde a medianoche), porque un canal mantenido encendido gasta ancho de banda las 24 horas. Si el canal no responde o no manda video continuo, no se insiste: se suelta y se reintenta media hora después.
+- **El panel sabe qué canales se ven más.** Se cuentan las reproducciones por hora, con lo que *Ajustes* muestra el listado de los más vistos de los últimos días y cuáles se pueden mantener encendidos.
+- **Relé compartido a la vista.** Nueva tarjeta en *Ajustes* con lo que está pasando ahora: qué canales se reparten, cuánta gente los ve, cuántos Mbps entran de internet, cuántos se reparten y cuántos se ahorran.
+
 ## 1.7.2 · 2026-12-12
 
 - **Las apps viejas vuelven a cargar la lista.** El portal ya contesta `panel_api.php`, la petición «de una sola vez» de XtreamUI con la que algunas apps y decodificadores piden la cuenta, las categorías y todos los canales juntos (Perfect Player, Smarters antiguos). Antes respondía «no encontrado» y esos clientes se quedaban con la lista vacía. Va por el mismo guardado del catálogo, así que no cuesta trabajo extra al servidor.

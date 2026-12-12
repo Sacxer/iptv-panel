@@ -199,6 +199,17 @@ export function DeliverySelector({ value, onChange, servers, profiles, allowDefa
           />
         </div>
       )}
+
+      {value.delivery_mode === 'relay' && (
+        <div className="delivery-options">
+          <Switch
+            checked={value.always_on}
+            onChange={(v) => set({ always_on: v })}
+            label="Siempre encendido"
+            description="El portal mantiene la copia prendida aunque nadie lo esté viendo, así el cliente que entra arranca al instante. Gasta ancho de banda de internet todo el tiempo: úsalo en los canales más vistos. En Ajustes se puede poner un horario y un tope."
+          />
+        </div>
+      )}
     </div>
   );
 }

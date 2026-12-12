@@ -125,6 +125,8 @@ import type {
   DecoFile,
   DecoListResponse,
   DecoSetup,
+  MostWatched,
+  RelayOverview,
 } from './types';
 
 const BASE = '/api/admin';
@@ -454,6 +456,12 @@ export const api = {
   settings: {
     get: () => get<Settings>('/settings'),
     update: (input: SettingsInput) => put<Settings>('/settings', input),
+  },
+
+  relay: {
+    overview: () => get<RelayOverview>('/system/relay'),
+    refresh: () => post<unknown>('/system/relay/refresh', {}),
+    mostWatched: (params?: { days?: number; limit?: number }) => get<MostWatched[]>('/system/most-watched', { ...params }),
   },
 
   devices: {

@@ -10,6 +10,7 @@ import { bool, now, parseJson } from '../lib/util.js';
 import { normalizeMac } from '../lib/deviceDetect.js';
 import { recordDeviceSeen } from './devices.js';
 import { serveFromRelay } from './relay.js';
+import { anotarVista } from './popularidad.js';
 import {
   effectiveMode, pickServer, queueKill, signNodeToken,
 } from './nodes.js';
@@ -84,6 +85,8 @@ export async function serveStream(req, res, { kind, username, password, streamId
   const deviceKey = macCliente ? `mac:${macCliente}` : (idCliente ? `id:${idCliente}` : '');
 
   const urls = [stream.source_url, ...(parseJson(stream.backup_urls, []) || [])].filter(Boolean);
+  // Para saber cuáles son los más vistos (y dejarlos encendidos de antemano).
+  if (!isHead) anotarVista(stream.id);
   const isHls = ext === 'm3u8' || /\.m3u8(\?|$)/i.test(urls[0] || '');
 
   // 1) Decidir cómo se entrega: nodo (reenvío/transcodificación), directo, o el modo general de Ajustes.

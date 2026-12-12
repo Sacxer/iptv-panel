@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync';
 import { useToast } from '../components/Toast';
 import { Alert, ErrorState, FormField, PageHeader, PageLoader, Select, Spinner, Switch, Tabs } from '../components/ui';
 import { CompanyPanel } from './settings/CompanyPanel';
+import { RelayCard } from './settings/RelayCard';
 import type { DeviceOwnership, SettingsInput, StreamMode } from '../types';
 import { isValidUrl } from '../utils/format';
 import { CUT_MODE, DEVICE_OWNERSHIP, STREAM_MODE } from '../utils/labels';
@@ -75,6 +76,12 @@ interface FormState {
   relay_buffer_mb: string;
   relay_max_backlog_mb: string;
   relay_linger_seconds: string;
+  warm_enabled: boolean;
+  warm_top: string;
+  warm_days: string;
+  warm_max_channels: string;
+  warm_from_hour: string;
+  warm_to_hour: string;
 }
 
 type Errors = Partial<Record<keyof FormState, string>>;
@@ -127,6 +134,12 @@ export function SettingsPage() {
       relay_buffer_mb: String(s.relay_buffer_mb ?? 2),
       relay_max_backlog_mb: String(s.relay_max_backlog_mb ?? 8),
       relay_linger_seconds: String(s.relay_linger_seconds ?? 30),
+      warm_enabled: Boolean(s.warm_enabled),
+      warm_top: String(s.warm_top ?? 0),
+      warm_days: String(s.warm_days ?? 7),
+      warm_max_channels: String(s.warm_max_channels ?? 10),
+      warm_from_hour: String(s.warm_from_hour ?? 0),
+      warm_to_hour: String(s.warm_to_hour ?? 0),
     });
   }, [settings.data]);
 
@@ -176,6 +189,16 @@ export function SettingsPage() {
     if (!Number.isInteger(relAtraso) || relAtraso < 1 || relAtraso > 64) e.relay_max_backlog_mb = 'Entre 1 y 64 MB';
     const relEspera = Number(form.relay_linger_seconds);
     if (!Number.isInteger(relEspera) || relEspera < 0 || relEspera > 600) e.relay_linger_seconds = 'Entre 0 y 600 segundos';
+    const warmTop = Number(form.warm_top);
+    if (!Number.isInteger(warmTop) || warmTop < 0 || warmTop > 40) e.warm_top = 'Entre 0 y 40 canales';
+    const warmDias = Number(form.warm_days);
+    if (!Number.isInteger(warmDias) || warmDias < 1 || warmDias > 60) e.warm_days = 'Entre 1 y 60 días';
+    const warmTope = Number(form.warm_max_channels);
+    if (!Number.isInteger(warmTope) || warmTope < 1 || warmTope > 40) e.warm_max_channels = 'Entre 1 y 40 canales';
+    const warmDesde = Number(form.warm_from_hour);
+    if (!Number.isInteger(warmDesde) || warmDesde < 0 || warmDesde > 23) e.warm_from_hour = 'Entre 0 y 23';
+    const warmHasta = Number(form.warm_to_hour);
+    if (!Number.isInteger(warmHasta) || warmHasta < 0 || warmHasta > 23) e.warm_to_hour = 'Entre 0 y 23';
     setErrors(e);
     if (Object.keys(e).length) {
       toast.error('Revisa los campos marcados en rojo');
@@ -210,6 +233,12 @@ export function SettingsPage() {
       relay_buffer_mb: relBuf,
       relay_max_backlog_mb: relAtraso,
       relay_linger_seconds: relEspera,
+      warm_enabled: form.warm_enabled,
+      warm_top: warmTop,
+      warm_days: warmDias,
+      warm_max_channels: warmTope,
+      warm_from_hour: warmDesde,
+      warm_to_hour: warmHasta,
     };
     try {
       const updated = await api.settings.update(body);
@@ -542,11 +571,97 @@ export function SettingsPage() {
               />
             </FormField>
           </div>
+          <h3 className="section-subtitle">Canales siempre encendidos</h3>
+          <p className="muted text-sm">
+            El portal mantiene prendida su copia de los canales elegidos aunque nadie los esté viendo, así el
+            cliente que entra arranca al instante y el proveedor ve una sola conexión estable. Solo aplica a los
+            canales entregados por <strong>relé</strong>: los de la red local van por redirección y el portal ni los toca.
+          </p>
+          <Switch
+            checked={form.warm_enabled}
+            onChange={(v) => set('warm_enabled', v)}
+            label="Mantener encendidos"
+            description="Los canales marcados «Siempre encendido», más los más vistos que indiques abajo."
+          />
+          {form.warm_enabled && (
+            <div className="form-grid">
+              <FormField
+                label="Los más vistos"
+                hint="Cuántos de los canales más vistos se mantienen encendidos solos. 0 = solo los marcados a mano."
+                error={errors.warm_top}
+              >
+                <input
+                  className="input input-narrow"
+                  type="number"
+                  min={0}
+                  max={40}
+                  value={form.warm_top}
+                  onChange={(e) => set('warm_top', e.target.value)}
+                />
+              </FormField>
+              <FormField
+                label="Mirar atrás (días)"
+                hint="Cuánto historial se usa para saber cuáles son los más vistos."
+                error={errors.warm_days}
+              >
+                <input
+                  className="input input-narrow"
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form.warm_days}
+                  onChange={(e) => set('warm_days', e.target.value)}
+                />
+              </FormField>
+              <FormField
+                label="Tope de canales"
+                hint="Nunca se mantienen más de estos, por mucho que se marquen. Cada canal gasta su ancho de banda todo el tiempo."
+                error={errors.warm_max_channels}
+              >
+                <input
+                  className="input input-narrow"
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={form.warm_max_channels}
+                  onChange={(e) => set('warm_max_channels', e.target.value)}
+                />
+              </FormField>
+              <FormField
+                label="Desde (hora)"
+                hint="Horario en que se mantienen encendidos. Déjalo igual que «Hasta» para todo el día."
+                error={errors.warm_from_hour}
+              >
+                <input
+                  className="input input-narrow"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.warm_from_hour}
+                  onChange={(e) => set('warm_from_hour', e.target.value)}
+                />
+              </FormField>
+              <FormField label="Hasta (hora)" hint="Hora en que se dejan de mantener." error={errors.warm_to_hour}>
+                <input
+                  className="input input-narrow"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.warm_to_hour}
+                  onChange={(e) => set('warm_to_hour', e.target.value)}
+                />
+              </FormField>
+            </div>
+          )}
           <Alert tone="amber" icon={<Info size={18} />}>
             Cada revisión abre brevemente una conexión con el proveedor. Valores muy agresivos (muchas revisiones
             simultáneas o intervalos muy cortos) pueden contar contra el límite de conexiones de tu proveedor.
+            Un canal mantenido encendido baja datos todo el tiempo, aunque nadie lo vea: en canales de internet,
+            cada uno cuesta sus Mbps las 24 horas.
           </Alert>
         </section>
+
+        <RelayCard />
 
         <section className="card">
           <h2 className="card-title">

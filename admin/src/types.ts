@@ -620,6 +620,12 @@ export interface Settings {
   relay_buffer_mb: number;
   relay_max_backlog_mb: number;
   relay_linger_seconds: number;
+  warm_enabled: boolean;
+  warm_top: number;
+  warm_days: number;
+  warm_max_channels: number;
+  warm_from_hour: number;
+  warm_to_hour: number;
   cut_mode?: CutMode;
   notices_carousel_enabled?: boolean;
   notices_carousel_seconds?: number;
@@ -631,6 +637,35 @@ export interface Settings {
 export type SettingsInput = Partial<Omit<Settings, 'xtream_db'>> & {
   xtream_db?: Partial<Omit<XtreamDbSettings, 'password_set'>> & { password?: string };
 };
+
+// ---------- Relé compartido ----------
+
+export interface RelayLive {
+  stream_id: number;
+  name: string;
+  always_on: boolean;
+  viewers: number;
+  connected: boolean;
+  uptime_seconds: number;
+  in_mbps: number;
+  out_mbps: number;
+  reason: string | null;
+}
+
+export interface RelayOverview {
+  relays: RelayLive[];
+  totals: { channels: number; viewers: number; in_mbps: number; out_mbps: number; saved_mbps: number };
+  warm: { encendidos: number[]; ultimoRepaso: number; motivos: Record<string, string>; descartados: number[]; names: Record<string, string> };
+}
+
+export interface MostWatched {
+  stream_id: number;
+  name: string;
+  views: number;
+  delivery_mode: DeliveryMode | null;
+  always_on: boolean;
+  enabled: boolean;
+}
 
 // ---------- Guía EPG ----------
 

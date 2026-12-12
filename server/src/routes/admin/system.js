@@ -11,6 +11,9 @@ import { serializeUsers } from '../../lib/serialize.js';
 import { getSettings, publicSettings, saveSettings } from '../../lib/settings.js';
 import { healthStatus, healthSummary } from '../../services/streamHealth.js';
 import { getMetrics } from '../../services/systemMetrics.js';
+import { relayStats } from '../../services/relay.js';
+import { estadoEncendidos, repasar } from '../../services/encendidos.js';
+import { masVistos } from '../../services/popularidad.js';
 import { backupOverview } from '../../services/backup.js';
 import { activeClientPorts, toClientUrl } from '../../services/listeners.js';
 import { currentBuild, lastCheck } from '../../services/githubUpdates.js';
@@ -325,6 +328,12 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
   if (body.relay_buffer_mb !== undefined) patch.relay_buffer_mb = clamp(body.relay_buffer_mb, 1, 64, 2);
   if (body.relay_max_backlog_mb !== undefined) patch.relay_max_backlog_mb = clamp(body.relay_max_backlog_mb, 1, 64, 8);
   if (body.relay_linger_seconds !== undefined) patch.relay_linger_seconds = clamp(body.relay_linger_seconds, 0, 600, 30);
+  if (body.warm_enabled !== undefined) patch.warm_enabled = bool(body.warm_enabled);
+  if (body.warm_top !== undefined) patch.warm_top = clamp(body.warm_top, 0, 40, 0);
+  if (body.warm_days !== undefined) patch.warm_days = clamp(body.warm_days, 1, 60, 7);
+  if (body.warm_max_channels !== undefined) patch.warm_max_channels = clamp(body.warm_max_channels, 1, 40, 10);
+  if (body.warm_from_hour !== undefined) patch.warm_from_hour = clamp(body.warm_from_hour, 0, 23, 0);
+  if (body.warm_to_hour !== undefined) patch.warm_to_hour = clamp(body.warm_to_hour, 0, 23, 0);
   if (body.xtream_db && typeof body.xtream_db === 'object') {
     const x = body.xtream_db;
     patch.xtream_db = {};
@@ -344,6 +353,51 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
 /* ------------------------------- Consumo del servidor ------------------------------- */
 
 systemRouter.get('/system/metrics', adminOnly, async (_req, res) => res.json(await getMetrics()));
+
+/** Relés encendidos: cuánta gente ve cada canal, cuánto entra de internet y cuánto se reparte. */
+systemRouter.get('/system/relay', adminOnly, async (_req, res) => {
+  const reles = relayStats();
+  const warm = estadoEncendidos();
+  const ids = [...new Set([...reles.map((r) => r.stream_id), ...warm.encendidos])];
+  const nombres = ids.length
+    ? new Map((await db('streams').whereIn('id', ids).select('id', 'name')).map((s) => [s.id, s.name]))
+    : new Map();
+  const entra = reles.reduce((a, r) => a + r.in_mbps, 0);
+  const sale = reles.reduce((a, r) => a + r.out_mbps, 0);
+  res.json({
+    relays: reles.map((r) => ({ ...r, name: nombres.get(r.stream_id) || `#${r.stream_id}`, reason: warm.motivos?.[r.stream_id] || null })),
+    totals: {
+      channels: reles.length,
+      viewers: reles.reduce((a, r) => a + r.viewers, 0),
+      in_mbps: Number(entra.toFixed(2)),
+      out_mbps: Number(sale.toFixed(2)),
+      saved_mbps: Number(Math.max(0, sale - entra).toFixed(2)),
+    },
+    warm: { ...warm, names: Object.fromEntries(warm.encendidos.map((id) => [id, nombres.get(id) || `#${id}`])) },
+  });
+});
+
+/** Repasa ya mismo los canales siempre encendidos (el botón del panel). */
+systemRouter.post('/system/relay/refresh', adminOnly, async (_req, res) => res.json(await repasar()));
+
+/** Los canales más vistos, para decidir cuáles dejar encendidos. */
+systemRouter.get('/system/most-watched', adminOnly, async (req, res) => {
+  const limite = Math.max(1, Math.min(50, Number(req.query.limit) || 15));
+  const dias = Math.max(1, Math.min(60, Number(req.query.days) || 7));
+  const top = await masVistos({ limite, dias, mismaHora: false });
+  if (!top.length) return res.json([]);
+  const filas = await db('streams').whereIn('id', top.map((t) => t.stream_id))
+    .select('id', 'name', 'delivery_mode', 'always_on', 'enabled');
+  const porId = new Map(filas.map((f) => [f.id, f]));
+  return res.json(top.map((t) => ({
+    stream_id: t.stream_id,
+    views: t.puntaje,
+    name: porId.get(t.stream_id)?.name || `#${t.stream_id}`,
+    delivery_mode: porId.get(t.stream_id)?.delivery_mode || null,
+    always_on: Boolean(porId.get(t.stream_id)?.always_on),
+    enabled: porId.get(t.stream_id)?.enabled !== false,
+  })));
+});
 
 /** Red del servidor: puertos de red con sus IPs, puertos TCP a la escucha y URLs sugeridas para clientes. */
 systemRouter.get('/system/network', adminOnly, async (req, res) => {

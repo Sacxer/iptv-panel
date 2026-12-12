@@ -819,6 +819,24 @@ const migrations = {
       });
     },
   },
+
+  '020_stream_views': {
+    // Cuántas veces se abre cada canal, por hora. Sirve para saber cuáles son los más vistos y
+    // dejarlos encendidos de antemano. Se guarda agrupado, no una fila por reproducción.
+    async up(knex) {
+      await knex.schema.createTable('stream_views', (t) => {
+        t.increments('id');
+        t.integer('stream_id').unsigned().notNullable();
+        t.bigInteger('hour').notNullable(); // inicio de la hora, en segundos
+        t.integer('views').notNullable().defaultTo(0);
+        t.unique(['stream_id', 'hour']);
+        t.index('hour');
+      });
+    },
+    async down(knex) {
+      await knex.schema.dropTableIfExists('stream_views');
+    },
+  },
 };
 
 export const migrationSource = {
