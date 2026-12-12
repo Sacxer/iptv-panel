@@ -5,6 +5,14 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.10.1
+
+- El chip de video de Intel no decodifica MPEG-2 y solo admite calidad fija. Ahora el canal se
+  decodifica en el procesador (en SD cuesta poquísimo) y el chip hace lo caro, que es encodear.
+- Ajuste nuevo: la calidad con el chip de video (24 por defecto; menos número, mejor imagen).
+- El instalador mete al usuario del portal en los grupos `render` y `video`: sin eso no puede abrir
+  el chip de video.
+
 ## 1.10.0
 
 - Canales en MPEG-2: nuevo modo **«Relé + pasar a H.264»**. Los aparatos Android no traen decodificador de

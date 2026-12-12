@@ -79,6 +79,7 @@ interface FormState {
   recode_hardware: 'auto' | 'vaapi' | 'cpu';
   recode_device: string;
   recode_video_kbps: string;
+  recode_qp: string;
   recode_max_channels: string;
   warm_enabled: boolean;
   warm_top: string;
@@ -141,6 +142,7 @@ export function SettingsPage() {
       recode_hardware: (s.recode_hardware ?? 'auto') as 'auto' | 'vaapi' | 'cpu',
       recode_device: String(s.recode_device ?? '/dev/dri/renderD128'),
       recode_video_kbps: String(s.recode_video_kbps ?? 2000),
+      recode_qp: String(s.recode_qp ?? 24),
       recode_max_channels: String(s.recode_max_channels ?? 8),
       warm_enabled: Boolean(s.warm_enabled),
       warm_top: String(s.warm_top ?? 0),
@@ -201,6 +203,8 @@ export function SettingsPage() {
     if (!Number.isInteger(recodeKbps) || recodeKbps < 300 || recodeKbps > 20000) {
       e.recode_video_kbps = 'Entre 300 y 20000 kbps';
     }
+    const recodeQp = Number(form.recode_qp);
+    if (!Number.isInteger(recodeQp) || recodeQp < 18 || recodeQp > 35) e.recode_qp = 'Entre 18 y 35';
     const recodeTope = Number(form.recode_max_channels);
     if (!Number.isInteger(recodeTope) || recodeTope < 1 || recodeTope > 64) {
       e.recode_max_channels = 'Entre 1 y 64 canales';
@@ -252,6 +256,7 @@ export function SettingsPage() {
       recode_hardware: form.recode_hardware,
       recode_device: form.recode_device.trim(),
       recode_video_kbps: recodeKbps,
+      recode_qp: recodeQp,
       recode_max_channels: recodeTope,
       warm_enabled: form.warm_enabled,
       warm_top: warmTop,
@@ -619,8 +624,22 @@ export function SettingsPage() {
               />
             </FormField>
             <FormField
-              label="Calidad del video (kbps)"
-              hint="2000 va bien para canales SD. Más alto se ve mejor y gasta más red."
+              label="Calidad con el chip de video"
+              hint="Menos número = mejor imagen y más datos. 24 se ve bien en canales SD. El chip de Intel solo admite esta forma de pedir calidad."
+              error={errors.recode_qp}
+            >
+              <input
+                className="input input-narrow"
+                type="number"
+                min={18}
+                max={35}
+                value={form.recode_qp}
+                onChange={(e) => set('recode_qp', e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Calidad con el procesador (kbps)"
+              hint="Solo si convierte con el procesador. 2000 va bien para canales SD."
               error={errors.recode_video_kbps}
             >
               <input

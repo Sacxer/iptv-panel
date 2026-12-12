@@ -273,6 +273,8 @@ function opcionesDe(settings, recodificar = false, copiarVideo = false) {
     chip: ['auto', 'vaapi', 'cpu'].includes(settings?.recode_hardware) ? settings.recode_hardware : 'auto',
     dispositivo: String(settings?.recode_device || '/dev/dri/renderD128'),
     videoKbps: num(settings?.recode_video_kbps, 2000, 300, 20_000),
+    // Menos número = mejor imagen y más datos. 24 se ve bien en canales SD.
+    calidad: num(settings?.recode_qp, 24, 18, 35),
     audioKbps: num(settings?.recode_audio_kbps, 128, 48, 512),
   };
 }
@@ -312,13 +314,15 @@ export function argumentosFfmpeg(url, o) {
       ...salida,
     ];
   }
+  // El chip de Intel no decodifica MPEG-2, así que eso lo hace el procesador (para canales SD cuesta
+  // poquísimo) y el chip se encarga de lo caro, que es encodear. La calidad se pide con «qp» porque
+  // el driver de Intel solo admite ese modo: pedirle una velocidad fija lo hace fallar al arrancar.
   return [
     ...comunes,
-    '-hwaccel', 'vaapi', '-hwaccel_device', o.dispositivo, '-hwaccel_output_format', 'vaapi',
+    '-vaapi_device', o.dispositivo,
     '-i', url,
-    '-vf', 'scale_vaapi=format=nv12',
-    '-c:v', 'h264_vaapi', '-profile:v', 'main', '-level', '41',
-    '-b:v', `${o.videoKbps}k`, '-maxrate', `${Math.round(o.videoKbps * 1.3)}k`, '-g', '50',
+    '-vf', 'format=nv12,hwupload',
+    '-c:v', 'h264_vaapi', '-rc_mode', 'CQP', '-qp', String(o.calidad), '-g', '50',
     ...salida,
   ];
 }

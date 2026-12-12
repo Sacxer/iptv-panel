@@ -334,6 +334,7 @@ systemRouter.put('/settings', adminOnly, async (req, res) => {
   }
   if (body.recode_device !== undefined) patch.recode_device = String(body.recode_device).trim().slice(0, 300);
   if (body.recode_video_kbps !== undefined) patch.recode_video_kbps = clamp(body.recode_video_kbps, 300, 20000, 2000);
+  if (body.recode_qp !== undefined) patch.recode_qp = clamp(body.recode_qp, 18, 35, 24);
   if (body.recode_audio_kbps !== undefined) patch.recode_audio_kbps = clamp(body.recode_audio_kbps, 48, 512, 128);
   if (body.recode_max_channels !== undefined) patch.recode_max_channels = clamp(body.recode_max_channels, 1, 64, 8);
   if (body.warm_enabled !== undefined) patch.warm_enabled = bool(body.warm_enabled);

@@ -624,6 +624,7 @@ export interface Settings {
   recode_hardware: 'auto' | 'vaapi' | 'cpu';
   recode_device: string;
   recode_video_kbps: number;
+  recode_qp: number;
   recode_audio_kbps: number;
   recode_max_channels: number;
   warm_enabled: boolean;

@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = {
   recode_hardware: 'auto',
   recode_device: '/dev/dri/renderD128',
   recode_video_kbps: 2000,
+  recode_qp: 24,
   recode_audio_kbps: 128,
   recode_max_channels: 8,
   warm_enabled: false,

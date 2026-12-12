@@ -5,7 +5,7 @@ import { argumentosFfmpeg, recodificando, stopRelays } from '../src/services/rel
 
 const opciones = {
   ffmpeg: 'ffmpeg', chip: 'auto', dispositivo: '/dev/dri/renderD128',
-  videoKbps: 2000, audioKbps: 128,
+  videoKbps: 2000, audioKbps: 128, calidad: 24,
 };
 
 test.after(() => stopRelays());
@@ -13,11 +13,20 @@ test.after(() => stopRelays());
 test('con el chip de video usa VAAPI y entrega MPEG-TS con H.264', () => {
   const a = argumentosFfmpeg('http://origen/canal', opciones);
   const texto = a.join(' ');
-  assert.ok(texto.includes('-hwaccel vaapi'), 'debe pedir el chip de video');
-  assert.ok(texto.includes('-hwaccel_device /dev/dri/renderD128'));
+  assert.ok(texto.includes('-vaapi_device /dev/dri/renderD128'), 'debe pedir el chip de video');
+  assert.ok(texto.includes('-vf format=nv12,hwupload'), 'el cuadro se sube al chip para encodear');
   assert.ok(texto.includes('-c:v h264_vaapi'), 'debe salir en H.264');
   assert.ok(texto.includes('-f mpegts'), 'debe salir como flujo continuo');
   assert.equal(a[a.length - 1], 'pipe:1', 'ffmpeg escribe en la salida, no en un archivo');
+});
+
+test('al chip de Intel se le pide calidad fija, que es el unico modo que admite', () => {
+  // Con «-b:v» el driver contesta «no admite ese modo» y ffmpeg ni arranca.
+  const a = argumentosFfmpeg('http://origen/canal', opciones).join(' ');
+  assert.ok(a.includes('-rc_mode CQP'), 'debe ir en modo de calidad fija');
+  assert.ok(a.includes('-qp 24'));
+  assert.ok(!a.includes('-b:v'), 'no debe pedirle velocidad fija al chip');
+  assert.ok(!a.includes('scale_vaapi'), 'ese filtro falla si el chip no decodifica MPEG-2');
 });
 
 test('sin chip de video lo hace el procesador, en modo rápido', () => {
@@ -35,8 +44,8 @@ test('el audio siempre sale en AAC, que lo entienden todas las apps', () => {
   }
 });
 
-test('la velocidad del video se respeta y el tope se calcula encima', () => {
-  const a = argumentosFfmpeg('http://x', { ...opciones, videoKbps: 1500 }).join(' ');
+test('en el procesador la velocidad se respeta y el tope se calcula encima', () => {
+  const a = argumentosFfmpeg('http://x', { ...opciones, chip: 'cpu', videoKbps: 1500 }).join(' ');
   assert.ok(a.includes('-b:v 1500k'));
   assert.ok(a.includes('-maxrate 1950k'));
 });
