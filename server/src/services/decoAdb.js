@@ -11,7 +11,10 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { logAction } from '../lib/log.js';
 import { HttpError, int, now } from '../lib/util.js';
-import { agentConfText, getSetup, TVBOX_DIR, TVBOX_FILES } from './decos.js';
+import {
+  agentConfText, checkPrepare, getSetup, prepareAgent, TVBOX_DIR, TVBOX_FILES,
+} from './decos.js';
+import { OWN_PACKAGE, removableApps, tipoDeDeco } from './decoPtovision.js';
 
 export const ADB_PORT = 5555;
 const ADB = process.env.ADB_PATH || 'adb';
@@ -169,13 +172,20 @@ export async function probeDevice(ip) {
   if (!marca && !(await prop('ro.product.model'))) {
     return { ip, reachable: true, authorized: false, detail: 'El equipo pide autorizar esta conexión en su pantalla' };
   }
+  const model = await prop('ro.product.model');
   const agente = await adb(['-s', target, 'shell', 'ls', '/system/iptv-agente/iptv-agente.sh'], { timeout: 15_000 });
+  // Apps que no vienen de fábrica: para saber qué IPTV tiene hoy y si ya está la nuestra.
+  const lista = await adb(['-s', target, 'shell', 'pm', 'list', 'packages', '-3'], { timeout: 20_000 });
+  const apps = [...lista.out.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]);
   return {
     ip,
     reachable: true,
     authorized: true,
+    has_app: apps.includes(OWN_PACKAGE),
+    removable: removableApps(apps),
     brand: marca,
-    model: await prop('ro.product.model'),
+    model,
+    kind: tipoDeDeco({ model, hardware: await prop('ro.hardware'), build: await prop('ro.build.display.id') }),
     android: await prop('ro.build.version.release'),
     serial: await prop('ro.serialno'),
     has_agent: agente.ok && !/no such file/i.test(agente.out),
@@ -255,7 +265,9 @@ export async function installOn(ip, { closeAdb = false, conf, files }) {
   }
   await paso('reiniciar', ['-s', target, 'reboot'], { timeout: 30_000 });
   await adb(['disconnect', target], { timeout: 10_000 });
-  return { ok: true, log };
+  // El instalador hace un primer reporte: de ahí sale el número del equipo en el panel.
+  const id = int(/\(equipo (\d+)\)/.exec(instalar.out)?.[1], 0) || null;
+  return { ok: true, log, agentId: id };
 }
 
 /** Archivos del agente que trae el portal (server/tvbox/). */
@@ -274,7 +286,7 @@ export function jobState(id) {
 }
 
 /** Instala en varios equipos, uno tras otro, en segundo plano. Devuelve el trabajo para seguirlo. */
-export async function startInstall(admin, { ips = [], close_adb: closeAdb = false } = {}) {
+export async function startInstall(admin, { ips = [], close_adb: closeAdb = false, prepare = null } = {}) {
   const lista = [...new Set(ips.map((ip) => String(ip).trim()))].filter((ip) => parseTarget(ip));
   if (!lista.length) throw new HttpError(400, 'Elige al menos un equipo');
   if (lista.length > 50) throw new HttpError(400, 'Máximo 50 equipos por vez');
@@ -285,6 +297,8 @@ export async function startInstall(admin, { ips = [], close_adb: closeAdb = fals
   if (!setup.agent_url) throw new HttpError(400, 'Primero indica la dirección del portal para los equipos (Conectar TV box)');
   const conf = agentConfText(setup.agent_url, setup.enroll_token);
   const files = agentFiles();
+  if (prepare?.user_id && lista.length > 1) throw new HttpError(400, 'La cuenta se manda a un equipo a la vez: elige uno solo');
+  if (prepare) await checkPrepare(prepare); // que falle ahora y no con el equipo a medias
 
   const job = {
     id: nextJob++,
@@ -304,6 +318,12 @@ export async function startInstall(admin, { ips = [], close_adb: closeAdb = fals
         device.status = r.ok ? 'done' : 'failed';
         device.error = r.error || null;
         device.log = (r.log || []).join('\n\n');
+        device.agent_id = r.agentId || null;
+        if (r.ok && prepare) {
+          if (!r.agentId) throw new Error('El agente quedó instalado, pero no pudo hablar con el panel: prepáralo desde Control remoto cuando aparezca');
+          const { commands } = await prepareAgent(admin, r.agentId, prepare);
+          device.queued = commands.map((c) => c.label);
+        }
       } catch (err) {
         device.status = 'failed';
         device.error = err.message;

@@ -1,4 +1,4 @@
-# IPTV Player (app cliente)
+# PTOVISION (app cliente)
 
 Aplicación reproductora IPTV hecha en Flutter para **teléfonos y tabletas Android**, **Android TV / Google TV / Fire TV** y **Windows**.
 Interfaz en español, tema oscuro, usable con pantalla táctil, ratón, teclado y control remoto (D-pad).
@@ -192,7 +192,7 @@ Mensajes de error comunes: "Usuario o contraseña incorrectos", "Su suscripción
 
 ### Nombre de la app
 1. `lib/constants.dart` → `AppConfig.appName` (textos dentro de la app, título de ventana y cabecera `X-App-Name`).
-2. Android: `android/app/src/main/AndroidManifest.xml` → `android:label="IPTV Player"`.
+2. Android: `android/app/src/main/AndroidManifest.xml` → `android:label="PTOVISION"`.
 3. Windows: `windows/runner/main.cpp` (título inicial) y `windows/runner/Runner.rc` (`ProductName`, `FileDescription`).
 4. Banner de TV: `android/app/src/main/res/drawable-xhdpi/banner.png` (320×180).
 

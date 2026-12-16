@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Compila IPTV Player (APK de la versión portal, para celulares y TV box) y, opcionalmente,
+  Compila PTOVISION (APK de la versión portal, para celulares y TV box) y, opcionalmente,
   sube los APK al portal (quedan SIN publicar para revisarlos allá).
 
 .DESCRIPTION
@@ -131,7 +131,7 @@ $buildNumber = [int]$versionLine.Matches[0].Groups[2].Value
 $b3 = '{0:D3}' -f $buildNumber
 
 Write-Host ''
-Write-Host "IPTV Player $versionName (compilación $buildNumber)" -ForegroundColor Cyan
+Write-Host "PTOVISION $versionName (compilación $buildNumber)" -ForegroundColor Cyan
 Write-Host "  versionCode: armeabi-v7a 1$b3 · arm64-v8a 2$b3 · x86_64 4$b3 · universal $buildNumber$(if ($Play) { " · Play $buildNumber" })"
 Write-Host ''
 
@@ -364,7 +364,7 @@ if ($GitHub) {
             $release = Invoke-GitHub 'POST' "$GitHubApi/repos/$Repo/releases" @{
                 tag_name = $tag
                 target_commitish = 'main'
-                name = "IPTV Player $versionName"
+                name = "PTOVISION $versionName"
                 body = [string]$Notas
                 draft = $true
                 prerelease = [bool]$Beta

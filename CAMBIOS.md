@@ -5,6 +5,29 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.11.0 · 2026-12-16
+
+- **Preparar un TV box a distancia.** En *Dispositivos → Control remoto*, «Preparar con PTOVISION» instala o
+  actualiza la app, quita las otras apps de IPTV (Perfect Player y otras conocidas vienen marcadas) y pone la
+  cuenta del cliente: la app entra sola, sin escribir nada en el televisor.
+- **Lo mismo desde «Instalar por red».** Al buscar equipos se ve qué apps tiene cada uno, y lo que se elija queda
+  en fila para cuando el equipo encienda con el agente.
+- La cuenta viaja como código de activación de un solo uso: ni el usuario ni la contraseña quedan en las órdenes.
+  Si se cancela la orden, el código deja de servir.
+- Las otras apps solo se quitan si PTOVISION quedó instalada.
+- **Todo solo, sin aceptar nada en el televisor.** Los TV box con agente instalan la última versión publicada y quitan
+  Perfect Player y las demás apps de IPTV conocidas. Se hace al encender, con la pantalla apagada o de madrugada, para
+  no cortar el programa. Viene encendido; se apaga en *Control remoto → Conectar TV box*.
+- **Los paquetes .bat del técnico se descargan del panel**, uno por modelo y ya con la clave de registro adentro.
+- Orden nueva «Optimizar el equipo»: frena las apps que trabajan sin usarse, quita animaciones y búsquedas de Wi-Fi.
+- El panel reconoce el modelo: TVN 01 (Allwinner H3) y Sinergy p281 (Amlogic).
+- La app se llama **PTOVISION** (necesita la app 1.2.0 para recibir la cuenta a distancia).
+
+## App 1.2.0
+
+- La app se llama PTOVISION. Se instala encima de la anterior y conserva las cuentas.
+- Recibe la cuenta del cliente desde el panel o desde el instalador del técnico.
+
 ## 1.10.2 · 2026-12-16
 
 - **Panel con estilo de vidrio suave.** Tarjetas, menús, ventanas y barras translúcidas sobre un fondo con luz de

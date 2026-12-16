@@ -13,6 +13,7 @@ import { clientIp } from '../lib/access.js';
 import { insertId } from '../db/index.js';
 import { renderPlaceholders } from '../services/reminders.js';
 import { checkUpdate, countDownload, releaseFile } from '../services/appReleases.js';
+import { agentUpdatesApp } from '../services/decos.js';
 import { activeClientPorts } from '../services/listeners.js';
 import { portalId, portalIdentity } from '../services/portalAddresses.js';
 import { canjear } from '../services/activacion.js';
@@ -70,7 +71,9 @@ router.get('/ping', async (req, res) => {
  */
 router.get('/app-update', async (req, res) => {
   const q = req.query;
-  res.json(await checkUpdate({
+  // En los TV box con agente la app la actualiza él, sin avisos en la pantalla.
+  if (await agentUpdatesApp(q.device_id || req.get('x-device-id'))) return res.json({ update: false });
+  return res.json(await checkUpdate({
     package: q.package,
     version_code: q.version_code,
     version_name: q.version_name,

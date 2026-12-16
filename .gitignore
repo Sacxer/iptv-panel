@@ -37,3 +37,5 @@ server/build-info.json
 
 # Estado del nodo de streaming (direcciones conocidas del portal)
 node/portal.json
+# Paquetes para los técnicos (llevan APK de terceros)
+entregables/

@@ -166,7 +166,7 @@ export function AppCard({
   return (
     <section className="card upd-card">
       <h2 className="card-title">
-        <Smartphone size={18} /> App IPTV Player
+        <Smartphone size={18} /> App PTOVISION
       </h2>
       {!overview.last ? (
         <p className="muted text-sm">Pulsa «Buscar actualizaciones» para ver las versiones de la app publicadas en GitHub.</p>

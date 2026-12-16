@@ -233,6 +233,19 @@ export async function releaseFile(fileId, { publishedOnly = true } = {}) {
   return { file: f, release: r, path: p };
 }
 
+/** Última versión publicada (estable) de una app, con los APK que de verdad están en el servidor. */
+export async function latestPublished(pkg) {
+  // El número lleva delante la arquitectura (2012 = compilación 12 para arm64): se compara sin ella.
+  const releases = (await db('app_releases').where({ package_name: pkg, published: true, channel: 'stable' }))
+    .sort((a, b) => (Number(b.version_code) % 1000) - (Number(a.version_code) % 1000) || b.id - a.id);
+  for (const release of releases) {
+    const files = (await db('app_release_files').where({ release_id: release.id }))
+      .map((f) => ({ ...f, path: filePath(f) })).filter((f) => fs.existsSync(f.path));
+    if (files.length) return { release, files };
+  }
+  return null;
+}
+
 export async function countDownload(fileId) {
   await db('app_release_files').where({ id: fileId }).increment('downloads', 1);
 }

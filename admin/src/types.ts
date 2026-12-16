@@ -1930,8 +1930,15 @@ export interface DecoStatus {
   adb_port: number | null;
 }
 
+/** Tipo de TV box reconocido (hay paquete de instalación para él). */
+export interface DecoKind {
+  id: string;
+  label: string;
+}
+
 export interface DecoAgent {
   id: number;
+  kind: DecoKind | null;
   uid: string;
   name: string | null;
   display_name: string;
@@ -1975,7 +1982,25 @@ export type DecoCommandType =
   | 'send_file'
   | 'key'
   | 'update_agent'
+  | 'optimize'
+  | 'install_app'
+  | 'only_ours'
+  | 'send_account'
   | 'shell';
+
+/** App que se puede quitar del TV box; `iptv`: es otra app de IPTV conocida. */
+export interface DecoRemovableApp {
+  package: string;
+  name: string | null;
+  version: string;
+  iptv: boolean;
+}
+
+export interface DecoPrepareInput {
+  install_app: boolean;
+  remove: string[];
+  user_id: number | null;
+}
 
 export type DecoCommandStatus = 'pending' | 'sent' | 'done' | 'failed' | 'cancelled' | 'expired';
 
@@ -2000,6 +2025,7 @@ export interface DecoCommand {
 
 export interface DecoAgentDetail extends DecoAgent {
   inventory: DecoInventory | null;
+  removable: DecoRemovableApp[];
   commands: DecoCommand[];
 }
 
@@ -2029,9 +2055,19 @@ export interface DecoSetup {
   agent_url_custom: string;
   enroll_token: string;
   poll_seconds: number;
+  /** Los equipos instalan y actualizan PTOVISION y quitan otras apps de IPTV solos. */
+  auto_app: boolean;
   agent_version: string;
   conf: string;
   keys: string[];
+}
+
+/** Paquete .bat del técnico para un modelo; sin `size` todavía no se ha subido. */
+export interface DecoPackage {
+  id: string;
+  label: string;
+  size: number | null;
+  updated_at: number | null;
 }
 
 /** Instalación del agente por la red (depuración ADB del TV box). */
@@ -2049,9 +2085,13 @@ export interface DecoAdbDevice {
   detail?: string;
   brand?: string;
   model?: string;
+  kind?: DecoKind | null;
   android?: string;
   serial?: string;
   has_agent?: boolean;
+  /** Ya tiene nuestra app. */
+  has_app?: boolean;
+  removable?: DecoRemovableApp[];
 }
 
 export interface DecoAdbScan {
@@ -2065,6 +2105,9 @@ export interface DecoAdbJobDevice {
   status: 'pending' | 'running' | 'done' | 'failed';
   error: string | null;
   log: string;
+  agent_id?: number | null;
+  /** Órdenes que quedaron en fila para cuando el equipo encienda. */
+  queued?: string[];
 }
 
 export interface DecoAdbJob {

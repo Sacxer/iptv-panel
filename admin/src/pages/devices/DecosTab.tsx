@@ -1,7 +1,7 @@
 // Pestaña «Control remoto»: TV box de la empresa con el agente (estado en vivo y órdenes).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, FolderUp, Pencil, Plug, Power, Radar, RefreshCw, Search, Send, Trash2, TvMinimal } from 'lucide-react';
+import { Eye, FolderUp, Pencil, Plug, Power, Radar, RefreshCw, Search, Send, Trash2, TvMinimal, Wand2 } from 'lucide-react';
 import { api, errorMessage } from '../../api';
 import { useAsync } from '../../hooks/useAsync';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -15,6 +15,7 @@ import type { DecoAgent, DecoCommandType } from '../../types';
 import { formatNumber, timeAgo } from '../../utils/format';
 import { DecoAdbModal } from './DecoAdbModal';
 import { DecoCommandModal, DecoDetailModal, DecoEditModal, DecoFilesModal, DecoSetupModal } from './DecoModals';
+import { DecoPrepareModal } from './DecoPrepare';
 import { formatKb, tempTone } from './decoLabels';
 
 type StatusFilter = '' | 'online' | 'offline' | 'hot';
@@ -33,10 +34,11 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
   const [editing, setEditing] = useState<DecoAgent | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [adbOpen, setAdbOpen] = useState(false);
+  const [preparing, setPreparing] = useState<number | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
 
   const list = useAsync(() => api.decos.list({ search: debouncedSearch, status }), [debouncedSearch, status, refreshKey]);
-  const paused = detailId !== null || composer !== null || editing !== null || setupOpen || filesOpen || adbOpen;
+  const paused = detailId !== null || composer !== null || editing !== null || setupOpen || filesOpen || adbOpen || preparing !== null;
   useInterval(() => void list.reload(true), paused ? null : REFRESH_MS);
 
   const rows = list.data?.data ?? [];
@@ -99,7 +101,7 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
             {!a.enabled && <span className="text-red text-xs"> · bloqueado</span>}
           </span>
           <span className="muted text-xs">
-            {[a.model && a.name ? a.model : null, a.android ? `Android ${a.android}` : null, a.status.ip || a.local_ip].filter(Boolean).join(' · ') || '—'}
+            {[a.name ? a.kind?.label ?? a.model : null, a.android ? `Android ${a.android}` : null, a.status.ip || a.local_ip].filter(Boolean).join(' · ') || '—'}
           </span>
         </button>
       ),
@@ -196,6 +198,7 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
           <ActionMenu
             items={[
               { label: 'Ver equipo', icon: <Eye size={15} />, onClick: () => setDetailId(a.id) },
+              { label: 'Preparar con PTOVISION…', icon: <Wand2 size={15} />, onClick: () => setPreparing(a.id) },
               { label: 'Enviar orden…', icon: <Send size={15} />, onClick: () => setComposer({ ids: [a.id] }) },
               { label: 'Actualizar datos', icon: <RefreshCw size={15} />, onClick: () => void quick([a.id], 'refresh', 'Actualizar datos') },
               { label: 'Reiniciar', icon: <Power size={15} />, onClick: () => void quick([a.id], 'reboot', 'Reiniciar') },
@@ -298,6 +301,15 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
         }}
         onCompose={(id, type) => setComposer({ ids: [id], type })}
         onEdit={(a) => setEditing(a)}
+        onPrepare={setPreparing}
+      />
+      <DecoPrepareModal
+        agentId={preparing}
+        onClose={() => setPreparing(null)}
+        onSent={() => {
+          setPreparing(null);
+          void list.reload(true);
+        }}
       />
       <DecoCommandModal
         target={composer}

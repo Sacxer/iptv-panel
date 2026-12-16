@@ -124,6 +124,8 @@ import type {
   DecoAdbStatus,
   DecoFile,
   DecoListResponse,
+  DecoPackage,
+  DecoPrepareInput,
   DecoSetup,
   MostWatched,
   RelayOverview,
@@ -249,6 +251,11 @@ export function uploadBackupFile(file: File, onProgress: (fraction: number) => v
 /** Sube un APK como cuerpo binario, informando el progreso (0-1). */
 export function uploadAppApk(file: File, onProgress: (fraction: number) => void): { promise: Promise<AppUploadResult>; abort: () => void } {
   return uploadRawFile<AppUploadResult>(`/app-releases/upload?name=${encodeURIComponent(file.name)}`, file, onProgress);
+}
+
+/** Sube el paquete .bat del técnico para un modelo de TV box. */
+export function uploadDecoPackage(id: string, file: File, onProgress: (fraction: number) => void): { promise: Promise<DecoPackage[]>; abort: () => void } {
+  return uploadRawFile<DecoPackage[]>(`/decos/packages/${encodeURIComponent(id)}`, file, onProgress);
 }
 
 /** Sube un archivo para los TV box con agente (APK u otro), informando el progreso (0-1). */
@@ -506,13 +513,16 @@ export const api = {
     update: (id: number, input: DecoAgentInput) => put<DecoAgentDetail>(`/decos/${id}`, input),
     remove: (id: number) => del(`/decos/${id}`),
     setup: () => get<DecoSetup>('/decos/setup'),
-    updateSetup: (input: { agent_url?: string; poll_seconds?: number }) => put<DecoSetup>('/decos/setup', input),
+    updateSetup: (input: { agent_url?: string; poll_seconds?: number; auto_app?: boolean }) => put<DecoSetup>('/decos/setup', input),
     rotateToken: () => post<DecoSetup>('/decos/setup/rotate'),
+    /** Paquetes .bat del técnico (la descarga ya lleva el agente.conf). */
+    packages: () => get<DecoPackage[]>('/decos/packages'),
+    packageUrl: (id: string) => `${BASE}/decos/packages/${encodeURIComponent(id)}/download`,
     /** URL (con sesión) de un archivo para instalar el agente; se usa con downloadWithToken. */
     setupFileUrl: (name: string) => `${BASE}/decos/setup/files/${encodeURIComponent(name)}`,
     adb: () => get<DecoAdbStatus>('/decos/adb'),
     adbScan: (range: string) => post<DecoAdbScan>('/decos/adb/scan', { range }),
-    adbInstall: (input: { ips: string[]; close_adb?: boolean }) => post<DecoAdbJob>('/decos/adb/install', input),
+    adbInstall: (input: { ips: string[]; close_adb?: boolean; prepare?: DecoPrepareInput | null }) => post<DecoAdbJob>('/decos/adb/install', input),
     adbJob: (id: number) => get<DecoAdbJob>(`/decos/adb/install/${id}`),
     files: () => get<DecoFile[]>('/decos/files'),
     removeFile: (id: number) => del(`/decos/files/${id}`),
@@ -521,6 +531,7 @@ export const api = {
       get<DecoCommand[]>('/decos/commands', { ...params }),
     send: (input: DecoCommandInput) => post<DecoCommandsResult>('/decos/commands', input),
     cancel: (id: number) => post<DecoCommand>(`/decos/commands/${id}/cancel`),
+    prepare: (id: number, input: DecoPrepareInput) => post<{ commands: DecoCommand[] }>(`/decos/${id}/prepare`, input),
   },
 
   epg: {

@@ -27,7 +27,7 @@ function contact(s) {
 router.get(['/privacidad', '/privacy'], async (_req, res) => {
   const s = await getSettings();
   const company = esc(s.company_name || s.server_name);
-  const app = esc(s.app_name || 'IPTV Player');
+  const app = esc(s.app_name || 'PTOVISION');
   res.type('html').send(page(`Política de privacidad · ${app}`, `
 <h1>Política de privacidad de ${app}</h1>
 <p class="muted">Responsable: ${company.replace(/\.+$/, '')}. Última actualización: ${esc(s.privacy_updated_at || '15/09/2026')}.</p>
@@ -71,7 +71,7 @@ Más información en <a href="/eliminar-datos">cómo eliminar tus datos</a>.</p>
 router.get(['/eliminar-datos', '/delete-data'], async (_req, res) => {
   const s = await getSettings();
   const company = esc(s.company_name || s.server_name);
-  const app = esc(s.app_name || 'IPTV Player');
+  const app = esc(s.app_name || 'PTOVISION');
   res.type('html').send(page(`Eliminar datos · ${app}`, `
 <h1>Eliminar tu cuenta y tus datos de ${app}</h1>
 <p>${app} es la app de los suscriptores de ${company}. Para eliminar tu cuenta y los datos asociados

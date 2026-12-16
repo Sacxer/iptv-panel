@@ -6,11 +6,11 @@ class AppConfig {
   AppConfig._();
 
   /// Nombre visible de la aplicación (título de ventana, pantallas, etc.).
-  static const String appName = 'IPTV Player';
+  static const String appName = 'PTOVISION';
 
   /// Versión de respaldo si no se puede leer la instalada (la real sale de pubspec.yaml,
   /// ver `Device.appVersion`).
-  static const String appVersion = '1.0.3';
+  static const String appVersion = '1.2.0';
 
   /// Direcciones del portal que trae la app adentro, en orden de preferencia.
   ///

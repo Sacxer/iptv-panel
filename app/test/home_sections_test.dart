@@ -217,10 +217,10 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('¿Desea salir de IPTV Player?'), findsOneWidget);
+    expect(find.text('¿Desea salir de PTOVISION?'), findsOneWidget);
     await tester.tap(find.text('Cancelar'));
     await settle(tester);
-    expect(find.text('¿Desea salir de IPTV Player?'), findsNothing);
+    expect(find.text('¿Desea salir de PTOVISION?'), findsNothing);
     expect(find.text('No hay canales disponibles.'), findsOneWidget);
   });
 

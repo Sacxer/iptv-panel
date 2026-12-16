@@ -17,7 +17,7 @@ interface Form {
 function toForm(s: Settings): Form {
   return {
     company_name: s.company_name ?? '',
-    app_name: s.app_name || 'IPTV Player',
+    app_name: s.app_name || 'PTOVISION',
     support_email: s.support_email ?? '',
     support_phone: s.support_phone ?? '',
   };
@@ -105,7 +105,7 @@ export function CompanyPanel({ onSaved }: { onSaved?: (s: Settings) => void }) {
           <input id="co-name" className="input" value={form.company_name} onChange={(e) => set('company_name', e.target.value)} placeholder="Mi ISP S.A.S." />
         </FormField>
         <FormField label="Nombre de la app" htmlFor="co-app" error={errors.app_name} hint="Como aparece en la tienda y en los equipos.">
-          <input id="co-app" className="input" value={form.app_name} onChange={(e) => set('app_name', e.target.value)} placeholder="IPTV Player" />
+          <input id="co-app" className="input" value={form.app_name} onChange={(e) => set('app_name', e.target.value)} placeholder="PTOVISION" />
         </FormField>
         <div className="grid-2 align-start">
           <FormField label="Email de soporte" htmlFor="co-email" error={errors.support_email}>

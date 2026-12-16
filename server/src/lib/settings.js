@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   deco_enroll_token: '', // clave con la que se registra un TV box nuevo (se crea sola la primera vez)
   deco_agent_url: '', // dirección del portal para los TV box; vacío = la URL para clientes
   deco_poll_seconds: 60, // cada cuánto consulta cada equipo
+  deco_auto_app: true, // los TV box con agente instalan PTOVISION y quitan otras apps de IPTV sin que nadie toque nada
   // Revisión de canales y películas
   stream_check_enabled: true,
   stream_check_interval_minutes: 30,
@@ -108,7 +109,7 @@ export const DEFAULT_SETTINGS = {
   },
   // Datos públicos de la empresa (política de privacidad, ficha de Google Play y soporte en la app)
   company_name: '',
-  app_name: 'IPTV Player',
+  app_name: 'PTOVISION',
   support_email: '',
   support_phone: '',
   // Copias de seguridad

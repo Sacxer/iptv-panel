@@ -5,15 +5,18 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'constants.dart';
+import 'models/profile.dart';
 import 'providers/app_update_provider.dart';
 import 'providers/library_provider.dart';
 import 'providers/portal_provider.dart';
 import 'providers/profiles_provider.dart';
 import 'providers/session_provider.dart';
 import 'screens/profiles_screen.dart';
+import 'screens/session_loader_screen.dart';
 import 'services/device.dart';
 import 'services/distribution.dart';
 import 'services/native_network.dart';
+import 'services/remote_account.dart';
 import 'services/storage.dart';
 import 'theme.dart';
 import 'widgets/app_update_widgets.dart';
@@ -61,7 +64,9 @@ Future<void> main() async {
   await Device.init();
   NativeNetworkInfo.install();
   final storage = await Storage.init();
-  runApp(IptvApp(storage: storage));
+  // Código de activación que mandó el panel o el instalador del técnico (si la abrieron con uno).
+  final codigo = await RemoteAccount.take();
+  runApp(IptvApp(storage: storage, remoteCode: codigo));
 }
 
 class _BackIntent extends Intent {
@@ -74,12 +79,51 @@ class _FullScreenIntent extends Intent {
 
 class IptvApp extends StatelessWidget {
   final Storage storage;
-  const IptvApp({super.key, required this.storage});
+
+  /// Código con el que abrieron la app: se canjea antes de entrar con la cuenta anterior.
+  final String? remoteCode;
+  const IptvApp({super.key, required this.storage, this.remoteCode});
 
   /// Actualizador propio: solo versión portal en Android. En la versión Play la constante
   /// es `false` y el compilador descarta todo ese código.
   static bool get _updater =>
       AppDistribution.updaterEnabled && AppUpdateController.supported;
+
+  /// Entra con el perfil indicado dejando atrás lo que hubiera en pantalla (también el reproductor).
+  static void _enter(Profile profile) {
+    final nav = navigatorKey.currentState;
+    final context = navigatorKey.currentContext;
+    if (nav == null || context == null) return;
+    context.read<PortalProvider>().stop();
+    context.read<LibraryProvider>().clear();
+    context.read<SessionProvider>().logout();
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const ProfilesScreen()),
+      (_) => false,
+    );
+    nav.push(MaterialPageRoute(
+      builder: (_) => SessionLoaderScreen(profile: profile),
+    ));
+  }
+
+  RemoteAccount _remoteAccount(ProfilesProvider profiles) {
+    final remote = RemoteAccount(
+      storage: storage,
+      profiles: profiles,
+      onReady: _enter,
+      onNotice: showGlobalNotice,
+    )..listen();
+    final code = remoteCode;
+    if (code != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (await remote.apply(code)) return;
+        // No sirvió el código: la app entra como siempre, con la cuenta que ya tenía.
+        final last = profiles.byId(profiles.lastProfileId);
+        if (last != null && storage.autoLogin) _enter(last);
+      });
+    }
+    return remote;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +131,10 @@ class IptvApp extends StatelessWidget {
       providers: [
         Provider<Storage>.value(value: storage),
         ChangeNotifierProvider(create: (_) => ProfilesProvider(storage)),
+        Provider<RemoteAccount>(
+          lazy: false,
+          create: (ctx) => _remoteAccount(ctx.read<ProfilesProvider>()),
+        ),
         ChangeNotifierProvider(
           create: (ctx) => SessionProvider(
             storage,
@@ -149,7 +197,7 @@ class IptvApp extends StatelessWidget {
             ),
           );
         },
-        home: const ProfilesScreen(allowAutoLogin: true),
+        home: ProfilesScreen(allowAutoLogin: remoteCode == null),
       ),
     );
   }

@@ -119,7 +119,7 @@ describe('control remoto de TV box', () => {
     assert.equal(list.data.summary.online, 1);
     assert.equal(list.data.summary.hot, 1, '84 °C cuenta como caliente');
     const a = list.data.data[0];
-    assert.equal(a.display_name, 'Allwinner TVN 01');
+    assert.equal(a.display_name, 'TVN 01 (Allwinner H3)');
     assert.equal(a.status.temp, 84);
     assert.equal(a.status.wifi_ssid, 'PTOVISION TORRES');
     assert.equal(a.status.wifi_rssi, -58);

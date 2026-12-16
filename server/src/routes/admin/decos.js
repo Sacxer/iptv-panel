@@ -8,8 +8,9 @@ import { adminOnly } from '../../lib/auth.js';
 import { HttpError, int } from '../../lib/util.js';
 import {
   MAX_DECO_FILE_BYTES, TVBOX_DIR, TVBOX_FILES, addFile, cancelCommand, createCommands, deleteAgent, deleteFile, fileForDownload,
-  getAgent, getSetup, listAgents, listCommands, listFiles, rotateEnrollToken, tempDecoFilePath, updateAgent, updateSetup,
+  getAgent, getSetup, listAgents, listCommands, listFiles, prepareAgent, rotateEnrollToken, tempDecoFilePath, updateAgent, updateSetup,
 } from '../../services/decos.js';
+import { listPackages, savePackage, sendPackage } from '../../services/decoPaquetes.js';
 import { adbAvailable, jobState, scan, startInstall, suggestedRange } from '../../services/decoAdb.js';
 
 const router = Router();
@@ -53,9 +54,8 @@ router.get('/decos/adb/install/:id', async (req, res) => res.json(jobState(req.p
 /* Archivos para enviar a los equipos */
 router.get('/decos/files', async (_req, res) => res.json(await listFiles()));
 
-/** Sube un archivo (cuerpo binario). Si es un APK, lee el paquete y la versión. */
-router.post('/decos/files/upload', async (req, res) => {
-  const name = decodeURIComponent(String(req.query.name || 'archivo'));
+/** Recibe un archivo (cuerpo binario) en una ruta temporal y se la pasa a `guardar`. */
+async function recibir(req, guardar) {
   const tmp = tempDecoFilePath();
   let bytes = 0;
   try {
@@ -67,11 +67,24 @@ router.post('/decos/files/upload', async (req, res) => {
       },
     }), fs.createWriteStream(tmp));
     if (!bytes) throw new HttpError(400, 'No llegó ningún archivo');
-    res.status(201).json(await addFile(tmp, name, req.admin));
+    return await guardar(tmp);
   } finally {
     fs.rmSync(tmp, { force: true });
   }
+}
+
+/** Sube un archivo. Si es un APK, lee el paquete y la versión. */
+router.post('/decos/files/upload', async (req, res) => {
+  const name = decodeURIComponent(String(req.query.name || 'archivo'));
+  res.status(201).json(await recibir(req, (tmp) => addFile(tmp, name, req.admin)));
 });
+
+/* Paquetes del técnico (.bat), uno por modelo; se descargan con el agente.conf de este portal adentro */
+router.get('/decos/packages', async (_req, res) => res.json(await listPackages()));
+router.post('/decos/packages/:kind', async (req, res) => {
+  res.status(201).json(await recibir(req, (tmp) => savePackage(String(req.params.kind), tmp, req.admin)));
+});
+router.get('/decos/packages/:kind/download', async (req, res) => sendPackage(String(req.params.kind), res));
 
 router.get('/decos/files/:id/download', async (req, res) => {
   const { file, path } = await fileForDownload(idParam(req));
@@ -95,6 +108,10 @@ router.get('/decos/:id', async (req, res) => {
   res.json(await getAgent(idParam(req), { live: req.query.live === '1' || req.query.live === 'true' }));
 });
 router.put('/decos/:id', async (req, res) => res.json(await updateAgent(idParam(req), req.body || {}, req.admin)));
+/** Preparar equipo: instala PTOVISION, quita las otras apps elegidas y pone la cuenta del cliente. */
+router.post('/decos/:id/prepare', async (req, res) => {
+  res.status(201).json(await prepareAgent(req.admin, idParam(req), req.body || {}));
+});
 router.delete('/decos/:id', async (req, res) => res.json(await deleteAgent(idParam(req), req.admin)));
 
 export default router;

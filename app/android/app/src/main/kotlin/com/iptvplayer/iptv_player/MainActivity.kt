@@ -1,5 +1,6 @@
 package com.iptvplayer.iptv_player
 
+import android.content.Intent
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -13,6 +14,13 @@ class MainActivity : FlutterActivity() {
         FlavorSetup.configure(this, flutterEngine)
         // Abrir al encender el TV box: solo la versión portal (en play responde "no disponible").
         AutoStartChannel.register(this, flutterEngine)
+        // Código de activación que manda el panel o el instalador del técnico.
+        RemoteAccountChannel.register(flutterEngine, intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        RemoteAccountChannel.onNewIntent(intent)
     }
 
     /**

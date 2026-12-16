@@ -3,16 +3,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleX, Download, FolderUp, House, KeyRound, Pencil, Power,
-  RefreshCw, Send, ShieldAlert, Terminal, Trash2, Tv, Undo2, Upload, Volume1, Volume2, VolumeX,
+  RefreshCw, Send, ShieldAlert, Terminal, Trash2, Tv, Undo2, Upload, Volume1, Volume2, VolumeX, Wand2,
 } from 'lucide-react';
-import { api, downloadWithToken, errorMessage, uploadDecoFile } from '../../api';
+import { api, downloadWithToken, errorMessage, uploadDecoFile, uploadDecoPackage } from '../../api';
 import { useAsync } from '../../hooks/useAsync';
 import { useInterval } from '../../hooks/useInterval';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { Alert, Badge, CopyButton, CopyField, ErrorState, FormField, PageLoader, Select, Spinner, Switch } from '../../components/ui';
-import type { DecoAgent, DecoAgentDetail, DecoCommand, DecoCommandType, DecoFile } from '../../types';
+import type { DecoAgent, DecoAgentDetail, DecoCommand, DecoCommandType, DecoFile, DecoPackage } from '../../types';
 import { formatDateTime, formatMB, formatNumber, formatUptime, timeAgo } from '../../utils/format';
 import {
   DECO_COMMANDS, DECO_COMMAND_STATUS, QUICK_COMMANDS, REMOTE_KEY_LABEL, formatKb, tempTone, wifiQuality,
@@ -97,11 +97,13 @@ export function DecoDetailModal({
   onClose,
   onCompose,
   onEdit,
+  onPrepare,
 }: {
   agentId: number | null;
   onClose: () => void;
   onCompose: (id: number, type?: DecoCommandType) => void;
   onEdit: (a: DecoAgent) => void;
+  onPrepare: (id: number) => void;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -203,6 +205,9 @@ export function DecoDetailModal({
           )}
 
           <div className="deco-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onPrepare(a.id)}>
+              <Wand2 size={14} /> Preparar con PTOVISION
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void send('refresh', undefined, 'Pidiendo datos al equipo')}>
               <RefreshCw size={14} /> Actualizar datos
             </button>
@@ -636,12 +641,88 @@ export function DecoEditModal({ agent, onClose, onSaved }: { agent: DecoAgent | 
 
 /* ------------------------------------ Conectar TV box ------------------------------------ */
 
+/** Paquetes .bat por modelo: se descargan listos, con la clave de este portal adentro. */
+function PackageList({ ready }: { ready: boolean }) {
+  const toast = useToast();
+  const list = useAsync(() => api.decos.packages(), []);
+  const [busy, setBusy] = useState<{ id: string; text: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const target = useRef<DecoPackage | null>(null);
+
+  const download = async (p: DecoPackage) => {
+    setBusy({ id: p.id, text: 'Preparando…' });
+    try {
+      await downloadWithToken(api.decos.packageUrl(p.id), `PTOVISION ${p.label}.zip`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const upload = async (files: FileList | null) => {
+    const p = target.current;
+    const file = files?.[0];
+    if (!p || !file) return;
+    setBusy({ id: p.id, text: 'Subiendo 0%' });
+    try {
+      await uploadDecoPackage(p.id, file, (f) => setBusy({ id: p.id, text: `Subiendo ${Math.round(f * 100)}%` })).promise;
+      toast.success(`Paquete de ${p.label} guardado`);
+      void list.reload(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(null);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  return (
+    <div>
+      <div className="field-label">Paquete para el técnico (.bat)</div>
+      <input ref={inputRef} type="file" accept=".zip" hidden onChange={(e) => void upload(e.target.files)} />
+      {list.error && <p className="text-red text-sm">{list.error}</p>}
+      {(list.data ?? []).map((p) => (
+        <div key={p.id} className="input-group mt">
+          <span className="grow">
+            <span className="strong">{p.label}</span>{' '}
+            <span className="muted text-xs">
+              {p.size === null ? 'Sin paquete todavía' : `${formatMB(p.size)} · ${formatDateTime(p.updated_at)}`}
+            </span>
+          </span>
+          {p.size !== null && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void download(p)} disabled={!ready || busy !== null}>
+              {busy?.id === p.id ? <Spinner size={14} /> : <Download size={14} />} {busy?.id === p.id ? busy.text : 'Descargar'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={busy !== null}
+            onClick={() => {
+              target.current = p;
+              inputRef.current?.click();
+            }}
+          >
+            <Upload size={14} /> {busy?.id === p.id && p.size === null ? busy.text : p.size === null ? 'Subir' : 'Cambiar'}
+          </button>
+        </div>
+      ))}
+      <p className="muted text-xs">
+        Descomprime y ejecuta el .bat con el PC en la misma red del TV box: instala PTOVISION, quita las otras apps de IPTV, optimiza el equipo y lo
+        conecta a este panel. La descarga ya lleva la clave de registro: compártela solo con los técnicos.
+      </p>
+    </div>
+  );
+}
+
 export function DecoSetupModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const setup = useAsync(async () => (open ? api.decos.setup() : null), [open]);
   const [url, setUrl] = useState('');
   const [poll, setPoll] = useState('60');
+  const [auto, setAuto] = useState(true);
   const [busy, setBusy] = useState(false);
   const s = setup.data;
 
@@ -649,12 +730,13 @@ export function DecoSetupModal({ open, onClose }: { open: boolean; onClose: () =
     if (!s) return;
     setUrl(s.agent_url_custom || s.agent_url || '');
     setPoll(String(s.poll_seconds));
+    setAuto(s.auto_app);
   }, [s]);
 
   const save = async () => {
     setBusy(true);
     try {
-      setup.setData(await api.decos.updateSetup({ agent_url: url.trim(), poll_seconds: Number(poll) || 60 }));
+      setup.setData(await api.decos.updateSetup({ agent_url: url.trim(), poll_seconds: Number(poll) || 60, auto_app: auto }));
       toast.success('Guardado');
     } catch (e) {
       toast.error(errorMessage(e));
@@ -719,12 +801,27 @@ export function DecoSetupModal({ open, onClose }: { open: boolean; onClose: () =
               <input className="input" type="number" min={10} max={3600} value={poll} onChange={(e) => setPoll(e.target.value)} />
             </FormField>
           </div>
+          <label className="check-row">
+            <input className="checkbox" type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
+            <span className="check-text">
+              <span className="check-label">Mantener PTOVISION al día y sin otras apps de IPTV</span>
+              <span className="muted text-xs">
+                Todos los equipos conectados instalan la última versión publicada y quitan Perfect Player y las demás apps de IPTV conocidas, sin
+                que nadie acepte nada en el televisor. Se hace al encender, con la pantalla apagada o de madrugada, para no cortar el programa.
+              </span>
+            </span>
+          </label>
           <div>
             <button type="button" className="btn btn-secondary" onClick={() => void save()} disabled={busy}>
               {busy && <Spinner size={14} />} Guardar
             </button>
           </div>
 
+          <PackageList ready={Boolean(s.agent_url)} />
+
+          <details>
+            <summary>Otro modelo o instalación a mano</summary>
+            <div className="stack mt">
           <div>
             <CopyField label="Clave de registro" value={s.enroll_token} />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void rotate()}>
@@ -760,6 +857,8 @@ export function DecoSetupModal({ open, onClose }: { open: boolean; onClose: () =
             3. El equipo aparece solo en esta lista. El agente queda en <span className="mono">/system/iptv-agente</span>: sigue ahí aunque el
             equipo se restablezca de fábrica. Versión del agente en este panel: <strong>{s.agent_version || '—'}</strong>.
           </p>
+            </div>
+          </details>
 
           <Alert tone="amber" title="Dentro de la red de la empresa">
             El agente habla con el portal por HTTP sin cifrar (es lo que permite el Android de estos equipos). Úsalo en la red interna o por VPN, no

@@ -40,13 +40,18 @@ if (resto[0] === 'shell' && resto[1] === 'ls') {
   if (equipo === '10.9.9.2') { console.log('/system/iptv-agente/iptv-agente.sh'); process.exit(0); }
   console.log('ls: /system/iptv-agente/iptv-agente.sh: No such file or directory'); process.exit(1);
 }
+if (resto[0] === 'shell' && resto[1] === 'pm') {
+  console.log('package:com.niklabs.pp\\npackage:com.iptvplayer.app\\npackage:app.smarttube.fdroid'); process.exit(0);
+}
 if (resto[0] === 'push') {
   if (!fs.existsSync(resto[1])) { console.log('no existe ' + resto[1]); process.exit(1); }
   console.log('1 file pushed'); process.exit(0);
 }
 if (resto[0] === 'shell' && resto[1] === 'sh') {
   if (equipo === '10.9.9.5') { console.log('No se pudo escribir en /system'); process.exit(0); }
-  console.log('Agente instalado en /system/iptv-agente'); process.exit(0);
+  console.log('Agente instalado en /system/iptv-agente');
+  if (equipo === '10.9.9.6') console.log('Reporte entregado a http://x (equipo ' + fs.readFileSync(process.env.ADB_LOG + '.id', 'utf8') + '). Próxima consulta en 60 s.');
+  process.exit(0);
 }
 console.log('ok'); process.exit(0);
 `;
@@ -129,6 +134,9 @@ describe('instalar el agente por la red', () => {
     assert.equal(d.brand, 'Allwinner');
     assert.equal(d.model, 'TVN 01');
     assert.equal(d.has_agent, false);
+    assert.equal(d.has_app, true);
+    assert.equal(d.kind?.id, 'tvn01');
+    assert.deepEqual(d.removable.map((a) => [a.package, a.iptv]), [['com.niklabs.pp', true], ['app.smarttube.fdroid', false]]);
     assert.equal((await ctx.api('POST', '/api/admin/decos/adb/scan', { range: 'x' })).status, 400);
   });
 
@@ -180,6 +188,40 @@ describe('instalar el agente por la red', () => {
 
     assert.equal((await ctx.api('POST', '/api/admin/decos/adb/install', { ips: [] })).status, 400);
     assert.equal((await ctx.api('GET', '/api/admin/decos/adb/install/9999')).status, 404);
+  });
+
+  test('deja en fila lo que falta: quitar la otra app y poner la cuenta al encender', async () => {
+    const setup = (await ctx.api('GET', '/api/admin/decos/setup')).data;
+    const reg = await fetch(`${ctx.base}/api/deco/register`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${setup.enroll_token}` }, body: 'uid=equiporemoto01\n',
+    });
+    const id = Number(/^id=(\d+)$/m.exec(await reg.text())[1]);
+    fs.writeFileSync(`${adbLog}.id`, String(id));
+    const user = (await ctx.api('POST', '/api/admin/users', { username: 'zz-remoto', password: 'clave12345' })).data;
+    const prepare = { install_app: false, remove: ['com.niklabs.pp'], user_id: user.id };
+
+    const dos = await ctx.api('POST', '/api/admin/decos/adb/install', { ips: ['10.9.9.6', '10.9.9.1'], prepare });
+    assert.equal(dos.status, 400, 'una cuenta no se reparte en varios equipos');
+
+    const instalar = async (ip) => {
+      const job = await ctx.api('POST', '/api/admin/decos/adb/install', { ips: [ip], prepare });
+      assert.equal(job.status, 202, JSON.stringify(job.data));
+      return esperar(async () => {
+        const j = (await ctx.api('GET', `/api/admin/decos/adb/install/${job.data.id}`)).data;
+        return j.finished_at ? j.devices[0] : null;
+      });
+    };
+    const bien = await instalar('10.9.9.6');
+    assert.equal(bien.status, 'done', bien.error || '');
+    assert.equal(bien.agent_id, id);
+    assert.deepEqual(bien.queued, ['Dejar solo PTOVISION (quitar 1)', 'Poner la cuenta de zz-remoto', 'Actualizar datos del equipo']);
+    assert.equal((await ctx.api('GET', `/api/admin/decos/${id}`)).data.pending_commands, 3);
+
+    // Si el equipo no alcanza el panel, se dice: el agente quedó, pero nada se puso en fila.
+    const sinPanel = await instalar('10.9.9.1');
+    assert.equal(sinPanel.status, 'failed');
+    assert.match(sinPanel.error, /no pudo hablar con el panel/);
+    fs.rmSync(`${adbLog}.id`, { force: true });
   });
 
   test('un revendedor no puede usarlo', async () => {

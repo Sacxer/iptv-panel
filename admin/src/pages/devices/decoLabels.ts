@@ -20,6 +20,7 @@ export interface DecoCommandOption {
 }
 
 export const DECO_COMMANDS: DecoCommandOption[] = [
+  { value: 'install_app', label: 'Instalar PTOVISION', description: 'La última versión publicada en «Actualizaciones de la app», con el APK de la arquitectura del equipo.' },
   { value: 'refresh', label: 'Actualizar datos', description: 'Resumen del equipo y nueva lista de apps instaladas.' },
   { value: 'open_app', label: 'Abrir una app', description: 'La pone en pantalla.' },
   { value: 'stop_app', label: 'Cerrar una app', description: 'La detiene por completo (se vuelve a abrir desde cero).' },
@@ -28,6 +29,7 @@ export const DECO_COMMANDS: DecoCommandOption[] = [
   { value: 'send_file', label: 'Enviar archivo', description: 'Copia un archivo subido al panel a una carpeta del equipo.' },
   { value: 'uninstall_app', label: 'Desinstalar app', description: 'Quita la app y sus datos del equipo.', danger: true },
   { value: 'reboot', label: 'Reiniciar', description: 'Reinicia el equipo; vuelve en uno o dos minutos.', danger: true },
+  { value: 'optimize', label: 'Optimizar el equipo', description: 'Libera memoria: frena las apps que trabajan sin usarse, quita animaciones y búsquedas de Wi-Fi, y deja PTOVISION lista para abrir más rápido. No quita apps.' },
   { value: 'update_agent', label: 'Actualizar agente', description: 'Pone en el equipo la versión del agente que trae este panel.' },
   {
     value: 'shell',

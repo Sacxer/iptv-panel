@@ -122,7 +122,7 @@ export function AppReleasesPage() {
     <>
       <PageHeader
         title="Actualizaciones de la app"
-        subtitle="Versiones de tu app IPTV Player que los equipos descargan e instalan desde el portal"
+        subtitle="Versiones de tu app PTOVISION que los equipos descargan e instalan desde el portal"
       />
 
       <Alert tone="blue" icon={<Tv size={18} />}>

@@ -159,7 +159,7 @@ describe('actualizaciones de la app desde el portal', () => {
     const html = await res.text();
     assert.ok(html.includes('Mi Empresa &lt;S.A.S&gt;'), 'escapa el HTML');
     assert.ok(html.includes('mailto:soporte@ejemplo.co'));
-    assert.ok(html.includes('IPTV Player'));
+    assert.ok(html.includes('PTOVISION'));
     const del = await fetch(`${ctx.base}/eliminar-datos`);
     assert.equal(del.status, 200);
     assert.ok((await del.text()).includes('300 000 0000'));

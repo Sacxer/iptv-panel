@@ -15,6 +15,12 @@ import { getSettings, saveSettings } from '../lib/settings.js';
 import {
   HttpError, bool, int, now, parseJson, randomString,
 } from '../lib/util.js';
+import { crearCodigo, revocarCodigo } from './activacion.js';
+import { latestPublished } from './appReleases.js';
+import {
+  OWN_PACKAGE, activeUser, installAppScript, momentoLibre, onlyOursScript, optimizeScript, removableApps, sendAccountScript,
+  tareaAutomatica, tipoDeDeco, validateRemovable,
+} from './decoPtovision.js';
 
 export const TVBOX_DIR = path.join(ROOT_DIR, 'tvbox');
 export const AGENT_FILE = path.join(TVBOX_DIR, 'iptv-agente.sh');
@@ -65,6 +71,7 @@ function openAppScript(pkg) {
  */
 export const COMMAND_TYPES = {
   reboot: { label: () => 'Reiniciar el equipo', timeout: 60, build: () => 'reboot' },
+  optimize: { label: () => 'Optimizar el equipo', timeout: 600, build: () => optimizeScript() },
   refresh: { label: () => 'Actualizar datos del equipo', timeout: 60, build: () => SUMMARY_SCRIPT },
   open_app: { label: (p) => `Abrir ${p.package}`, timeout: 60, params: ['package'], build: (p) => openAppScript(p.package) },
   stop_app: {
@@ -88,6 +95,20 @@ export const COMMAND_TYPES = {
   send_file: {
     label: (p, file) => `Enviar ${file.name} a ${p.dest}`, timeout: 1200, params: ['file_id', 'dest'],
     build: (p, file) => `sh "$AGENTE" bajar ${file.id} ${file.md5} ${quote(p.dest)} && ls -l ${quote(p.dest)}`,
+  },
+  // Nuestra app con el APK publicado en «Actualizaciones de la app»: el equipo elige el de su arquitectura.
+  install_app: {
+    label: (_p, _f, app) => `Instalar PTOVISION ${app.release.version_name}`, timeout: 1500,
+    build: (_p, _f, app) => installAppScript(app.files, app.release.version_name),
+  },
+  only_ours: {
+    label: (p) => `Dejar solo PTOVISION (quitar ${p.packages.length})`, timeout: 300, params: ['packages'],
+    build: (p) => onlyOursScript(p.packages),
+  },
+  // Un código por equipo: no se puede mandar a varios a la vez.
+  send_account: {
+    label: (p) => `Poner la cuenta de ${p.username}`, timeout: 240, params: ['user_id'], single: true,
+    build: (_p, _f, _app, code) => sendAccountScript(code),
   },
   key: {
     label: (p) => `Tecla «${p.key}»`, timeout: 30, params: ['key'],
@@ -281,6 +302,61 @@ async function closeStale(t, agentId = null) {
   }
 }
 
+const AUTO = { username: 'automático' };
+const AUTO_RETRY_SECONDS = 24 * 3600; // la misma orden automática no se repite antes de un día
+
+/** Hora local (0-23) del operador. Con la zona sin configurar (UTC) se usa la de Colombia. */
+function horaLocal(settings) {
+  const zona = !settings.timezone || settings.timezone === 'UTC' ? 'America/Bogota' : settings.timezone;
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: zona, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+}
+
+/** Última versión para TV box que ya salió para todos (una salida gradual no se adelanta por aquí). */
+async function versionParaTodos() {
+  const latest = await latestPublished(OWN_PACKAGE);
+  if (!latest) return null;
+  const targets = parseJson(latest.release.targets, []) || [];
+  if (Number(latest.release.rollout_percent) < 100 || (targets.length && !targets.includes('tvbox'))) return null;
+  return latest;
+}
+
+/**
+ * Deja en fila lo que le falte al equipo (actualizar nuestra app, quitar las otras de IPTV) cuando no
+ * le corta el programa al cliente. Nadie tiene que aceptar nada en el televisor: lo hace el agente.
+ */
+async function mantenerApp(agent, st, inventory, settings, t) {
+  if (!bool(settings.deco_auto_app) || !inventory?.packages?.length || !momentoLibre(st, horaLocal(settings))) return;
+  if (await db('deco_commands').where({ agent_id: agent.id }).whereIn('status', ['pending', 'sent']).first('id')) return;
+  const hechas = await db('deco_commands').where({ agent_id: agent.id, type: 'only_ours', status: 'done' }).select('params');
+  const latest = await versionParaTodos();
+  const tarea = tareaAutomatica({
+    packages: inventory.packages,
+    latestCode: latest ? Math.max(...latest.files.map((f) => Number(f.version_code) % 1000)) : 0,
+    yaQuitadas: hechas.flatMap((c) => parseJson(c.params, {})?.packages || []),
+  });
+  if (!tarea) return;
+  const reciente = await db('deco_commands').where({ agent_id: agent.id, type: tarea.type, created_by: AUTO.username })
+    .where('created_at', '>', t - AUTO_RETRY_SECONDS).orderBy('id', 'desc').first('label');
+  // Una versión más nueva no espera el día; la misma, sí.
+  if (reciente && (tarea.type !== 'install_app' || reciente.label.endsWith(` ${latest.release.version_name}`))) return;
+  await createCommands(AUTO, { agent_ids: [agent.id], ...tarea });
+}
+
+/**
+ * ¿La app de este equipo la actualiza el agente? Entonces la app no muestra su propio aviso de
+ * actualización (pediría aceptar en el televisor). Si el agente falló o dejó de reportar, sí lo muestra.
+ */
+export async function agentUpdatesApp(appDeviceId) {
+  const id = String(appDeviceId || '').trim();
+  if (!id) return false;
+  const agent = await db('deco_agents').where({ app_device_id: id.slice(0, 64), enabled: true }).orderBy('last_seen_at', 'desc').first();
+  if (!agent || now() - Number(agent.last_seen_at || 0) > 24 * 3600) return false;
+  if (!bool((await getSettings()).deco_auto_app) || !(await versionParaTodos())) return false;
+  const ultima = await db('deco_commands').where({ agent_id: agent.id, type: 'install_app' }).whereIn('status', ['done', 'failed'])
+    .orderBy('id', 'desc').first('status');
+  return ultima?.status !== 'failed';
+}
+
 /** Reporte periódico: guarda el estado y devuelve el intervalo y, si hay, la siguiente orden. */
 export async function handlePoll(agent, body, ip) {
   const settings = await getSettings();
@@ -307,7 +383,14 @@ export async function handlePoll(agent, body, ip) {
 
   const lines = [`interval=${pollSeconds(agent, settings, t)}`];
   const inventoryAt = inventory ? t : Number(agent.inventory_at || 0);
-  if (t - inventoryAt > INVENTORY_EVERY_SECONDS) lines.push('inventory=1');
+  // Después de instalar o quitar apps se vuelve a pedir la lista: la guardada ya no vale.
+  const cambio = await db('deco_commands').where({ agent_id: agent.id }).whereIn('type', ['install_app', 'only_ours'])
+    .where('finished_at', '>=', inventoryAt).first('id');
+  if (cambio || t - inventoryAt > INVENTORY_EVERY_SECONDS) lines.push('inventory=1');
+  else {
+    await mantenerApp(agent, st, inventory || parseJson(agent.inventory, null), settings, t)
+      .catch((err) => console.error(`TV box ${agent.id}: no se pudo revisar su app:`, err.message));
+  }
   const cmd = await db('deco_commands').where({ agent_id: agent.id, status: 'pending' }).orderBy('id').first();
   if (cmd) {
     const taken = await db('deco_commands').where({ id: cmd.id, status: 'pending' }).update({ status: 'sent', sent_at: t });
@@ -398,6 +481,37 @@ export async function addFile(tmpPath, originalName, admin) {
   return serializeFile(file);
 }
 
+/**
+ * Los APK de la última versión publicada de nuestra app, listos para que los baje el agente. Se enlazan
+ * desde «Actualizaciones de la app» (sin gastar disco otra vez si el sistema de archivos lo permite).
+ */
+async function ownAppFiles() {
+  const latest = await latestPublished(OWN_PACKAGE);
+  if (!latest) throw new HttpError(400, 'Todavía no hay una versión de la app publicada: súbela y publícala en «Actualizaciones de la app»');
+  const files = [];
+  for (const f of latest.files) {
+    let row = await db('deco_files').where({ sha256: f.sha256, kind: 'apk' }).first();
+    if (!row || !fs.existsSync(decoFilePath(row))) {
+      const { md5, sha256 } = await hashFile(f.path);
+      if (!row) {
+        const id = await insertId(db, 'deco_files', {
+          name: f.filename, kind: 'apk', package_name: OWN_PACKAGE, version_name: latest.release.version_name,
+          version_code: Number(f.version_code), size: Number(f.size || 0), md5, sha256, created_by: null, created_at: now(),
+        });
+        row = await db('deco_files').where({ id }).first();
+      }
+      fs.mkdirSync(config.decoFilesDir, { recursive: true });
+      try {
+        fs.linkSync(f.path, decoFilePath(row));
+      } catch {
+        fs.copyFileSync(f.path, decoFilePath(row));
+      }
+    }
+    files.push({ id: row.id, md5: row.md5, abi: f.abi, version_code: Number(f.version_code) });
+  }
+  return { release: latest.release, files };
+}
+
 export async function deleteFile(id, admin) {
   const file = await db('deco_files').where({ id }).first();
   if (!file) throw new HttpError(404, 'Archivo no encontrado');
@@ -418,7 +532,10 @@ export async function fileForDownload(id, agent = null) {
   if (agent) {
     const active = await db('deco_commands').where('agent_id', agent.id)
       .whereIn('status', ['pending', 'sent']).select('params');
-    const suyo = active.some((c) => int((parseJson(c.params, {}) || {}).file_id, 0) === fileId);
+    const suyo = active.some((c) => {
+      const p = parseJson(c.params, {}) || {};
+      return [p.file_id, ...(p.file_ids || [])].some((x) => int(x, 0) === fileId);
+    });
     if (!suyo) throw new HttpError(404, 'Archivo no encontrado');
   }
   const p = decoFilePath(file);
@@ -432,11 +549,14 @@ function serializeAgent(a, settings, t, extra = {}) {
   const status = parseJson(a.status, null) || {};
   const latest = bundledAgentVersion();
   const effectivePoll = Math.max(10, int(a.poll_seconds, 0) || int(settings.deco_poll_seconds, 60));
+  const props = parseJson(a.inventory, null)?.props || {};
+  const kind = tipoDeDeco({ model: a.model, hardware: props.hardware, build: props.build });
   return {
     id: a.id,
     uid: a.uid,
     name: a.name || null,
-    display_name: a.name || [a.brand, a.model].filter(Boolean).join(' ') || `TV box ${a.id}`,
+    kind,
+    display_name: a.name || kind?.label || [a.brand, a.model].filter(Boolean).join(' ') || `TV box ${a.id}`,
     notes: a.notes || '',
     enabled: bool(a.enabled),
     online: isOnline(a, settings, t),
@@ -519,6 +639,7 @@ export async function getAgent(id, { live = false } = {}) {
   return {
     ...serializeAgent(row, settings, t, { ...row, pending: pending.get(row.id) }),
     inventory: parseJson(row.inventory, null),
+    removable: removableApps(parseJson(row.inventory, null)?.packages),
     commands: commands.map((c) => serializeCommand(c)),
   };
 }
@@ -581,6 +702,12 @@ async function validateParams(type, body) {
       const pkg = String(v || '').trim();
       if (!PKG_RE.test(pkg) || pkg.length > 128) throw new HttpError(400, 'Nombre de paquete no válido (p. ej. com.empresa.app)');
       params.package = pkg;
+    } else if (name === 'packages') {
+      params.packages = validateRemovable(raw.packages, PKG_RE);
+    } else if (name === 'user_id') {
+      const user = await activeUser(v);
+      params.user_id = user.id;
+      params.username = user.username;
     } else if (name === 'file_id') {
       file = await db('deco_files').where({ id: int(v, 0) }).first();
       if (!file) throw new HttpError(400, 'Elige un archivo subido al panel');
@@ -616,17 +743,27 @@ export async function createCommands(admin, body) {
   if (ids.length > MAX_TARGETS) throw new HttpError(400, `Máximo ${MAX_TARGETS} equipos por envío`);
   const agents = await db('deco_agents').whereIn('id', ids).select('id', 'enabled');
   if (agents.length !== ids.length) throw new HttpError(400, 'Algún equipo ya no existe; actualiza la lista');
+  if (spec.single && ids.length > 1) throw new HttpError(400, 'La cuenta se manda a un equipo a la vez');
   const { params, file } = await validateParams(type, body.params);
+  const app = type === 'install_app' ? await ownAppFiles() : null;
+  if (app) params.file_ids = app.files.map((f) => f.id);
   const timeout = spec.timeout ?? Math.max(10, Math.min(3600, int(body.params?.timeout_seconds, 120)));
   const t = now();
   const hours = Math.max(1, Math.min(24 * 30, int(body.expires_hours, DEFAULT_EXPIRE_HOURS)));
   const batch = ids.length > 1 ? randomString(12) : null;
+  let code = null;
+  if (type === 'send_account') {
+    // El código dura lo mismo que la orden y un poco más: si el equipo la recoge al final, aún sirve.
+    const c = await crearCodigo({ userId: params.user_id, admin, horas: hours + 1, nota: `TV box ${ids[0]}` });
+    params.code_id = c.id;
+    code = c.code;
+  }
   const row = {
     batch,
     type,
-    label: spec.label(params, file).slice(0, 255),
+    label: spec.label(params, file, app).slice(0, 255),
     params: JSON.stringify(params),
-    script: spec.build(params, file),
+    script: spec.build(params, file, app, code),
     timeout_seconds: timeout,
     status: 'pending',
     created_by: admin?.username ?? null,
@@ -642,6 +779,36 @@ export async function createCommands(admin, body) {
   });
   const rows = await db('deco_commands').whereIn('id', created).orderBy('id');
   return { batch, created: created.length, blocked: agents.filter((a) => !bool(a.enabled)).length, commands: rows.map((c) => serializeCommand(c)) };
+}
+
+/** Comprueba lo que se va a preparar sin mandar nada (para avisar antes de tocar el equipo). */
+export async function checkPrepare(body = {}) {
+  const plan = { install_app: body.install_app !== false, remove: [], user_id: null };
+  if (plan.install_app) await ownAppFiles();
+  if (Array.isArray(body.remove) && body.remove.length) plan.remove = validateRemovable(body.remove, PKG_RE);
+  if (body.user_id) plan.user_id = (await activeUser(body.user_id)).id;
+  if (!plan.install_app && !plan.remove.length && !plan.user_id) throw new HttpError(400, 'Elige qué hacer en el equipo');
+  return plan;
+}
+
+/**
+ * Deja un equipo listo: nuestra app, sin las otras apps de IPTV y con la cuenta del cliente. Son órdenes
+ * normales en fila (se ven en su historial); cada una comprueba lo que necesita de la anterior.
+ */
+export async function prepareAgent(admin, agentId, body = {}) {
+  if (!(await db('deco_agents').where({ id: agentId }).first('id'))) throw new HttpError(404, 'Equipo no encontrado');
+  const plan = await checkPrepare(body);
+  const pasos = [];
+  if (plan.install_app) pasos.push(['install_app', {}]);
+  if (plan.remove.length) pasos.push(['only_ours', { packages: plan.remove }]);
+  if (plan.user_id) pasos.push(['send_account', { user_id: plan.user_id }]);
+  pasos.push(['refresh', {}]); // al final, la lista de apps queda al día en el panel
+  const commands = [];
+  for (const [type, params] of pasos) {
+    const r = await createCommands(admin, { agent_ids: [agentId], type, params, expires_hours: body.expires_hours });
+    commands.push(...r.commands);
+  }
+  return { commands };
 }
 
 export async function listCommands(query = {}) {
@@ -664,6 +831,8 @@ export async function cancelCommand(id, admin) {
   if (!cmd) throw new HttpError(404, 'Orden no encontrada');
   if (cmd.status !== 'pending') throw new HttpError(409, 'Solo se pueden cancelar órdenes que el equipo aún no ha recogido');
   await db('deco_commands').where({ id, status: 'pending' }).update({ status: 'cancelled', finished_at: now() });
+  const codeId = int(parseJson(cmd.params, {})?.code_id, 0);
+  if (codeId) await revocarCodigo(codeId).catch(() => {}); // la cuenta que no llegó a salir no debe quedar vigente
   await logAction(admin, 'deco.command.cancel', 'deco', cmd.agent_id, { command_id: id, label: cmd.label });
   return serializeCommand(await db('deco_commands').where({ id }).first());
 }
@@ -694,6 +863,7 @@ export async function getSetup() {
     agent_url_custom: settings.deco_agent_url || '',
     enroll_token: settings.deco_enroll_token,
     poll_seconds: int(settings.deco_poll_seconds, 60),
+    auto_app: bool(settings.deco_auto_app),
     agent_version: bundledAgentVersion(),
     conf: agentConfText(url || 'http://IP-DEL-PORTAL:PUERTO', settings.deco_enroll_token),
     keys: Object.keys(REMOTE_KEYS),
@@ -710,6 +880,7 @@ export async function updateSetup(body, admin) {
     patch.deco_agent_url = url;
   }
   if (body.poll_seconds !== undefined) patch.deco_poll_seconds = Math.max(10, Math.min(3600, int(body.poll_seconds, 60)));
+  if (body.auto_app !== undefined) patch.deco_auto_app = bool(body.auto_app);
   if (Object.keys(patch).length) {
     await saveSettings(patch);
     await logAction(admin, 'deco.setup', 'settings', null, patch);

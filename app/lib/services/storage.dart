@@ -24,6 +24,7 @@ class Storage {
   static const _kLiveFormat = 'settings_live_format';
   static const _kAutoLogin = 'settings_auto_login';
   static const _kAutoStartAsked = 'settings_auto_start_asked';
+  static const _kRemoteAccount = 'cuenta_remota';
 
   // ---------- Perfiles ----------
 
@@ -54,6 +55,12 @@ class Storage {
       await _prefs.setString(_kLastProfile, id);
     }
   }
+
+  /// Resultado de la última cuenta enviada a distancia: `código|ok|usuario` o `código|error|motivo`.
+  /// Lo lee el agente del TV box (o el instalador) para contar cómo fue; nunca lleva la contraseña.
+  String? get remoteAccountResult => _prefs.getString(_kRemoteAccount);
+  Future<void> setRemoteAccountResult(String v) =>
+      _prefs.setString(_kRemoteAccount, v);
 
   // ---------- Ajustes ----------
 

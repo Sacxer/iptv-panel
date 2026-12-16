@@ -1,16 +1,19 @@
 // Instalar el agente en los TV box por la red, desde el servidor: sin llevar un PC hasta el equipo.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Download, Radar, XCircle } from 'lucide-react';
 import { api, errorMessage } from '../../api';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { Badge, FormField, Spinner } from '../../components/ui';
-import type { DecoAdbDevice, DecoAdbJob, DecoAdbStatus } from '../../types';
+import type { DecoAdbDevice, DecoAdbJob, DecoAdbStatus, DecoRemovableApp } from '../../types';
+import {
+  DecoPrepareFields, PREPARE_INICIAL, comoPeticion, hayQueHacer, marcadasDeFabrica, type DecoPrepareValue,
+} from './DecoPrepare';
 
 const SEGUIMIENTO_MS = 2000;
 
 const nombreDe = (d: DecoAdbDevice) =>
-  [d.brand, d.model].filter(Boolean).join(' ') || 'Equipo sin identificar';
+  d.kind?.label || [d.brand, d.model].filter(Boolean).join(' ') || 'Equipo sin identificar';
 
 export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
@@ -20,6 +23,7 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
   const [equipos, setEquipos] = useState<DecoAdbDevice[] | null>(null);
   const [elegidos, setElegidos] = useState<string[]>([]);
   const [cerrarAdb, setCerrarAdb] = useState(false);
+  const [preparar, setPreparar] = useState<DecoPrepareValue>(PREPARE_INICIAL);
   const [trabajo, setTrabajo] = useState<DecoAdbJob | null>(null);
   const [detalle, setDetalle] = useState<string | null>(null);
 
@@ -54,6 +58,19 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
     if (terminado) avisar();
   }, [terminado, avisar]);
 
+  // Apps de los equipos elegidos, sin repetir: en cada uno se quitan solo las que tenga.
+  const apps = useMemo(() => {
+    const porPaquete = new Map<string, DecoRemovableApp>();
+    for (const d of equipos ?? []) {
+      if (elegidos.includes(d.ip)) for (const a of d.removable ?? []) porPaquete.set(a.package, a);
+    }
+    return [...porPaquete.values()].sort((a, b) => Number(b.iptv) - Number(a.iptv) || a.package.localeCompare(b.package));
+  }, [equipos, elegidos]);
+  // Al cambiar los equipos elegidos cambian las apps: se vuelven a marcar las de IPTV conocidas.
+  useEffect(() => {
+    setPreparar((v) => ({ ...v, remove: marcadasDeFabrica(apps), user: elegidos.length === 1 ? v.user : null }));
+  }, [apps, elegidos.length]);
+
   const buscar = async () => {
     setBuscando(true);
     setEquipos(null);
@@ -71,7 +88,9 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
 
   const instalar = async () => {
     try {
-      setTrabajo(await api.decos.adbInstall({ ips: elegidos, close_adb: cerrarAdb }));
+      setTrabajo(await api.decos.adbInstall({
+        ips: elegidos, close_adb: cerrarAdb, prepare: hayQueHacer(preparar) ? comoPeticion(preparar) : null,
+      }));
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -166,10 +185,20 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                         )}
                         {d.has_agent && <span className="muted text-xs">Ya tiene el agente: se vuelve a instalar.</span>}
                       </span>
+                      {d.has_app && <Badge tone="blue">Con PTOVISION</Badge>}
                       {d.has_agent && <Badge tone="green">Con agente</Badge>}
                     </label>
                   ))}
                 </div>
+
+                {elegidos.length > 0 && (
+                  <DecoPrepareFields
+                    apps={apps}
+                    value={preparar}
+                    onChange={setPreparar}
+                    sinCuenta={elegidos.length > 1 ? 'La cuenta se manda a un equipo a la vez: elige uno solo, o ponla después desde su ficha.' : undefined}
+                  />
+                )}
 
                 <label className="check-row">
                   <input
@@ -203,6 +232,9 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                       {d.status === 'done' && <span className="muted"> · listo, reiniciando</span>}
                     </span>
                     {d.error && <span className="text-red text-xs">{d.error}</span>}
+                    {d.queued && d.queued.length > 0 && (
+                      <span className="muted text-xs">Al encender hará: {d.queued.join(' · ')}</span>
+                    )}
                   </span>
                   {d.status === 'running' && <Spinner size={14} />}
                   {d.status === 'done' && <CheckCircle2 size={16} />}

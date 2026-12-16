@@ -842,6 +842,8 @@ TV box de la empresa con root que llevan el agente `server/tvbox/iptv-agente.sh`
 [server/tvbox/README.md](../server/tvbox/README.md)). El equipo consulta al portal (sección 4); desde aquí se ve su estado
 y se le dejan órdenes. Los revendedores reciben 403 en todas estas rutas.
 
+`kind` es el modelo reconocido (`{"id","label"}`) o `null`.
+
 Objeto **Equipo** (`/decos`):
 ```json
 {
@@ -870,6 +872,7 @@ Endpoints:
 - `GET /decos?search=&status=online|offline|hot` → `{"data":[Equipo],"summary":{"total","online","hot","outdated","pending"},"agent_version"}`
   (`hot`: en línea y a 80 °C o más)
 - `GET /decos/{id}?live=1` → Equipo + `"inventory": {"props":{…},"packages":[{"package","version","code"}]}` + `"commands": [Orden]`
+  + `"removable":[{"package","name","version","iptv"}]` (apps que se pueden quitar; `iptv`: otra app de IPTV conocida)
   (las 50 últimas). Con `live=1` el equipo consulta cada 5 s durante 5 minutos.
 - `PUT /decos/{id}` `{"name?","notes?","enabled?","poll_seconds?": 10-3600 | null}` (bloqueado: el portal rechaza sus reportes con 403)
 - `DELETE /decos/{id}` (borra también sus órdenes; si el agente sigue instalado se registra de nuevo)
@@ -882,6 +885,17 @@ Endpoints:
   · `GET /decos/files/{id}/download` · `DELETE /decos/files/{id}`
   → Archivo `{"id","name","kind":"apk|file","package_name","version_name","version_code","size","md5","sha256","created_by","created_at","missing"}`
 - `POST /decos/commands` `{"agent_ids":[1,2],"type","params?":{…},"expires_hours?": 1-720 (72)}` → `{"batch","created","blocked","commands":[Orden]}`
+- `POST /decos/{id}/prepare` `{"install_app?": true,"remove?":["paquete"],"user_id?","expires_hours?"}` → `{"commands":[Orden]}`
+  Deja en fila, en este orden: `install_app`, `only_ours`, `send_account` y `refresh` (solo lo que se pida).
+- Órdenes de PTOVISION: `install_app` (sin `params`; la última versión publicada, según la arquitectura del equipo),
+  `only_ours` `{"packages":[…]}` (quita otras apps; no hace nada si la nuestra no está) y `send_account` `{"user_id"}`
+  (un solo equipo; manda un código de activación de un solo uso, nunca la contraseña; cancelar la orden lo anula).
+- `optimize` (sin `params`): libera memoria y procesador; no quita apps.
+- `GET /decos/packages` → `[{"id":"tvn01|p281","label","size","updated_at"}]` · `POST /decos/packages/{id}` (el .zip, cuerpo binario, sin
+  `agente.conf`) · `GET /decos/packages/{id}/download` → el .zip con el `agente.conf` de este portal adentro
+- `PUT /decos/setup` también acepta `"auto_app": true|false` (de fábrica `true`): cada equipo con agente queda con la última versión
+  publicada para todos y sin otras apps de IPTV conocidas. Esas órdenes salen con `created_by: "automático"`. Mientras el agente se encargue,
+  `GET /api/client/app-update` responde `{"update": false}` a la app de ese equipo.
 - `GET /decos/commands?agent_id=&batch=&status=&limit=` → `[Orden]` · `POST /decos/commands/{id}/cancel` (solo si sigue `pending`)
 
 Objeto **Orden**: `{"id","agent_id","agent_name","batch","type","label","params","status","exit_code","output","timeout_seconds","created_by","created_at","sent_at","finished_at","expires_at"}`.
