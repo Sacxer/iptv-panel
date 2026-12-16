@@ -5,7 +5,15 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
-## 1.10.1
+## 1.10.2 · 2026-12-16
+
+- **Panel con estilo de vidrio suave.** Tarjetas, menús, ventanas y barras translúcidas sobre un fondo con luz de
+  color, en tema oscuro y claro, en computador y celular. Los colores del texto se ajustaron para que se lean
+  bien sobre el vidrio.
+- Si el equipo pide menos transparencia (ajuste de accesibilidad) o el navegador no admite el desenfoque, los
+  fondos salen más sólidos. No cambia ninguna función del panel.
+
+## 1.10.1 · 2026-12-12
 
 - El chip de video de Intel no decodifica MPEG-2 y solo admite calidad fija. Ahora el canal se
   decodifica en el procesador (en SD cuesta poquísimo) y el chip hace lo caro, que es encodear.
@@ -13,7 +21,7 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 - El instalador mete al usuario del portal en los grupos `render` y `video`: sin eso no puede abrir
   el chip de video.
 
-## 1.10.0
+## 1.10.0 · 2026-12-12
 
 - Canales en MPEG-2: nuevo modo **«Relé + pasar a H.264»**. Los aparatos Android no traen decodificador de
   MPEG-2, así que en TiviMate o IPTV Smarters esos canales solo daban audio con la pantalla en negro. Ahora el

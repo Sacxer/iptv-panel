@@ -1,0 +1,159 @@
+/* ==========================================================================
+   Vidrio suave — capa visual sobre los estilos base. Se carga de última en main.tsx;
+   sin ese import el panel vuelve al aspecto plano de siempre.
+
+   Reglas para no romperlo:
+   - Lo que está quieto sobre el fondo (tarjetas, tablas, campos) solo es translúcido. NO lleva
+     backdrop-filter: detrás hay un degradado liso, no se notaría y con muchas tarjetas cuesta GPU.
+   - Lo que flota encima de contenido (barra lateral, menús, ventanas…) usa --glass-float + desenfoque.
+     Nunca --surface: se leería el texto de atrás.
+   - Las cabeceras pegajosas usan --glass-solid, porque las filas pasan por debajo.
+   ========================================================================== */
+
+:root,
+[data-theme='dark'] {
+  --bg: #0b101b;
+  --bg-elevated: rgba(8, 13, 24, 0.42);
+  --surface: rgba(158, 182, 232, 0.085);
+  --surface-2: rgba(158, 182, 232, 0.07);
+  --surface-3: rgba(158, 182, 232, 0.14);
+  --border: rgba(176, 198, 244, 0.14);
+  --border-strong: rgba(176, 198, 244, 0.28);
+  --text-muted: #a0acc3;
+  --red-text: #fb8b8b;
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(2, 5, 14, 0.2);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 24px 60px rgba(2, 5, 14, 0.5);
+  --overlay: rgba(4, 7, 15, 0.55);
+  --glass-bar: rgba(15, 21, 35, 0.62);
+  --glass-float: rgba(23, 31, 49, 0.84);
+  --glass-solid: #1b2335;
+  --wash-1: rgba(84, 98, 226, 0.26);
+  --wash-2: rgba(22, 140, 160, 0.2);
+  --wash-3: rgba(54, 104, 190, 0.2);
+}
+
+[data-theme='light'] {
+  --bg: #e9eef7;
+  --bg-elevated: rgba(255, 255, 255, 0.66);
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-2: rgba(255, 255, 255, 0.5);
+  --surface-3: rgba(92, 112, 158, 0.13);
+  --border: rgba(92, 112, 158, 0.2);
+  --border-strong: rgba(92, 112, 158, 0.38);
+  --text-muted: #4b566b;
+  --text-soft: #3d485c;
+  /* Un punto más oscuros que en el tema plano: el fondo ya no es blanco puro. */
+  --primary-text: #3b2fb8;
+  --green-text: #14612f;
+  --red-text: #991b1b;
+  --amber-text: #8a3c0b;
+  --orange-text: #933310;
+  --teal-text: #0d5c56;
+  --blue-text: #1a43b4;
+  --purple-text: #6b1fb0;
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px rgba(50, 70, 120, 0.08);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 60px rgba(40, 58, 104, 0.24);
+  --overlay: rgba(38, 50, 80, 0.34);
+  --glass-bar: rgba(246, 249, 255, 0.62);
+  --glass-float: rgba(250, 252, 255, 0.87);
+  --glass-solid: #f3f6fc;
+  --wash-1: rgba(112, 126, 244, 0.2);
+  --wash-2: rgba(64, 190, 200, 0.2);
+  --wash-3: rgba(110, 164, 240, 0.22);
+}
+
+:root {
+  --radius: 12px;
+  --radius-sm: 9px;
+  --radius-lg: 18px;
+  --panel-radius: 18px;
+  --glass-blur: blur(22px) saturate(150%);
+}
+
+/* ---------- Fondo: la luz de color que se ve a través del vidrio ---------- */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 55vh at 8% 0%, var(--wash-1), transparent 70%),
+    radial-gradient(55vw 60vh at 100% 22%, var(--wash-2), transparent 70%),
+    radial-gradient(70vw 55vh at 45% 110%, var(--wash-3), transparent 70%);
+}
+.login-page { background: none; }
+
+/* Barras de desplazamiento finas y sin carril, para que no corten el vidrio. */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+/* ---------- Barras ---------- */
+.sidebar,
+.topbar {
+  background: var(--glass-bar);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* ---------- Lo que flota sobre contenido ---------- */
+.modal,
+.drawer,
+.menu,
+.popover,
+.toast,
+.area-tip,
+.user-search-results,
+.login-card,
+.bulk-bar,
+.epg-apply-bar,
+.order-save-bar,
+.reminder-preview {
+  background: var(--glass-float);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.login-card { background: var(--glass-bar); }
+.bulk-bar { background: color-mix(in srgb, var(--primary) 20%, var(--glass-float)); }
+.modal-footer { background: transparent; }
+
+/* ---------- Cabeceras pegajosas ---------- */
+.picker-group-header,
+.cred-table thead th { background: var(--glass-solid); }
+
+/* La lista nativa de un <select> no admite fondo translúcido. */
+select option,
+select optgroup { background: var(--glass-solid); color: var(--text); }
+
+/* En el celular la barra lateral tapa la página entera: necesita más cuerpo. */
+@media (max-width: 900px) {
+  .sidebar { background: var(--glass-float); }
+}
+
+/* ---------- Quien pide menos transparencia, o un navegador sin desenfoque ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme='dark'] {
+    --bg-elevated: #111827;
+    --surface: #161e2e;
+    --surface-2: #1c2538;
+    --surface-3: #263149;
+    --glass-bar: #111827;
+    --glass-float: #192235;
+    --glass-blur: none;
+  }
+  [data-theme='light'] {
+    --bg-elevated: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f5f7fc;
+    --surface-3: #e6ebf5;
+    --glass-bar: #ffffff;
+    --glass-float: #ffffff;
+  }
+  body::before { display: none; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  [data-theme='dark'] { --glass-bar: #121929; --glass-float: #192235; }
+  [data-theme='light'] { --glass-bar: #f3f6fc; --glass-float: #fafcff; }
+}

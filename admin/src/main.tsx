@@ -9,6 +9,7 @@ import './styles.css';
 import './dashboard.css';
 import './features.css';
 import './streaming.css';
+import './glass.css';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
