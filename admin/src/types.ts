@@ -1274,7 +1274,9 @@ export interface Dashboard {
 export type DeviceType = 'tvbox' | 'smart_tv' | 'mobile' | 'tablet' | 'pc' | 'stb' | 'unknown';
 export type DeviceOwnership = 'company' | 'client' | 'unknown';
 export type DeviceInventoryStatus = 'available' | 'assigned' | 'review' | 'retired';
-export type DeviceActivity = 'xtream_api' | 'm3u' | 'stream' | 'app';
+export type DeviceActivity = 'xtream_api' | 'm3u' | 'stream' | 'app' | 'agent';
+/** Cómo se conecta un dispositivo agregado a mano. */
+export type ConnectBy = 'code' | 'm3u' | 'mac';
 export type DeviceSource = 'auto' | 'manual';
 
 export type AgentInstallState = '' | 'pending' | 'running' | 'done' | 'failed';
@@ -1308,6 +1310,7 @@ export interface Device {
   last_user_id: number | null;
   last_username: string | null;
   source: DeviceSource;
+  connect_by: ConnectBy | null;
   notes: string;
   last_ip: string | null;
   last_activity: DeviceActivity | null;
@@ -1317,6 +1320,15 @@ export interface Device {
   inactive: boolean;
   open_alerts: number;
   created_at: number;
+}
+
+/** Lo que hay que poner en el equipo para que entre. */
+export interface DeviceAccess extends Partial<UserAccess> {
+  device_id: number;
+  connect_by: ConnectBy | null;
+  connected: boolean;
+  mac?: string;
+  code?: { code: string; expires_at: number | null } | null;
 }
 
 /** Filtros del listado de dispositivos (sin paginación ni orden); se usan también para las acciones en lote. */

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../constants.dart';
 import '../models/profile.dart';
 import '../providers/profiles_provider.dart';
 import '../services/api_exception.dart';
+import '../services/device.dart';
 import '../services/portal_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -14,6 +17,8 @@ import 'session_loader_screen.dart';
 
 /// Activación con código: el cliente escribe los seis dígitos que le dio el operador y queda
 /// conectado. La app ya trae adentro la dirección del portal, así que no hay que teclear nada más.
+///
+/// Si el equipo deja leer su MAC también la muestra: registrándola en el panel, entra sola.
 class ActivationScreen extends StatefulWidget {
   const ActivationScreen({super.key});
 
@@ -26,9 +31,30 @@ class _ActivationScreenState extends State<ActivationScreen> {
   final _foco = FocusNode(debugLabel: 'codigo-activacion');
   bool _activando = false;
   String? _error;
+  Timer? _espera;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Device.mac.isNotEmpty && AppConfig.tienePortalPropio) unawaited(_preguntarPorMac());
+  }
+
+  /// Pregunta cada 20 segundos, mientras esta pantalla esté abierta.
+  Future<void> _preguntarPorMac() async {
+    final r = await activarPorMac();
+    if (!mounted) return;
+    final cuenta = r.cuenta;
+    if (cuenta != null && !_activando) {
+      setState(() => _activando = true);
+      await _entrar(cuenta);
+      return;
+    }
+    if (r.seguir) _espera = Timer(const Duration(seconds: 20), _preguntarPorMac);
+  }
 
   @override
   void dispose() {
+    _espera?.cancel();
     _codigo.dispose();
     _foco.dispose();
     super.dispose();
@@ -59,7 +85,11 @@ class _ActivationScreenState extends State<ActivationScreen> {
       return;
     }
     if (!mounted) return;
+    await _entrar(cuenta);
+  }
 
+  Future<void> _entrar(ActivationResult cuenta) async {
+    _espera?.cancel();
     final profiles = context.read<ProfilesProvider>();
     final perfil = Profile(
       id: ProfilesProvider.newId(),
@@ -151,6 +181,18 @@ class _ActivationScreenState extends State<ActivationScreen> {
                     'Si el código no sirve, pida uno nuevo a su proveedor: cada código se usa una sola vez.',
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
+                  if (Device.mac.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Text(
+                      'MAC de este equipo: ${Device.mac}',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'También puede dictársela a su proveedor: al registrarla, la app entra sola.',
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    ),
+                  ],
                 ],
               ),
             ),

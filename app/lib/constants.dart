@@ -10,7 +10,7 @@ class AppConfig {
 
   /// Versión de respaldo si no se puede leer la instalada (la real sale de pubspec.yaml,
   /// ver `Device.appVersion`).
-  static const String appVersion = '1.2.0';
+  static const String appVersion = '1.3.0';
 
   /// Direcciones del portal que trae la app adentro, en orden de preferencia.
   ///

@@ -8,16 +8,19 @@ import { useConfirm } from '../../components/ConfirmDialog';
 import { ExternalStatusBadge } from '../../components/ExternalStatus';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/Toast';
-import { Alert, Badge, EmptyState, Spinner, StatCard } from '../../components/ui';
+import { Alert, Badge, CopyButton, EmptyState, Spinner, StatCard } from '../../components/ui';
 import type { BillingOverview, CompareClient, CompareGroup, CompareItem, CompareResult } from '../../types';
 import { formatDateTime, formatNumber, timeAgo } from '../../utils/format';
 import type { Tone } from '../../utils/labels';
 import { csvCell, stamp } from './BulkLinkWizard';
 
-type Vista = CompareGroup | 'missing';
+type Vista = Exclude<CompareGroup, 'ok'> | 'por_unir' | 'unidas' | 'missing';
+/** Las que coinciden se separan: las que ya están unidas con WispHub y las que faltan por unir. */
+const vistaDe = (i: CompareItem): Vista => (i.group === 'ok' ? (i.linked ? 'unidas' : 'por_unir') : i.group);
 
 const GRUPOS: { key: Vista; label: string; hint: string; tone: Tone; icon: ReactNode }[] = [
-  { key: 'ok', label: 'Coinciden', hint: 'Se sabe de qué cliente son', tone: 'green', icon: <CircleCheck size={20} /> },
+  { key: 'por_unir', label: 'Coinciden, sin unir', hint: 'Se sabe de quién son: falta unirlas', tone: 'blue', icon: <Link2 size={20} /> },
+  { key: 'unidas', label: 'Ya unidas', hint: 'Sincronizadas con WispHub', tone: 'green', icon: <CircleCheck size={20} /> },
   { key: 'repeated', label: 'Repetidas', hint: 'Su cliente ya usa otra', tone: 'amber', icon: <CopyCheck size={20} /> },
   { key: 'cancelled', label: 'De retirados', hint: 'Cancelados en WispHub', tone: 'red', icon: <UserRoundX size={20} /> },
   { key: 'no_client', label: 'En uso, sin dueño', hint: 'Se conectan y no están en WispHub', tone: 'red', icon: <UserX size={20} /> },
@@ -42,7 +45,7 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
   const toast = useToast();
   const confirm = useConfirm();
   const [r, setR] = useState<CompareResult | null>(null);
-  const [vista, setVista] = useState<Vista>('ok');
+  const [vista, setVista] = useState<Vista>('por_unir');
   const [texto, setTexto] = useState('');
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
   const [pagina, setPagina] = useState(1);
@@ -53,10 +56,15 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
   const filas = useMemo(
     () =>
       (r?.items ?? []).filter(
-        (i) => i.group === vista && (!t || [i.username, i.full_name, i.ip, i.client?.name, i.client?.document_id, i.client?.ip].some((v) => v?.toLowerCase().includes(t))),
+        (i) => vistaDe(i) === vista && (!t || [i.username, i.full_name, i.ip, i.client?.name, i.client?.document_id, i.client?.ip].some((v) => v?.toLowerCase().includes(t))),
       ),
     [r, vista, t],
   );
+  const cuantas = useMemo(() => {
+    const n = {} as Record<Vista, number>;
+    for (const i of r?.items ?? []) n[vistaDe(i)] = (n[vistaDe(i)] ?? 0) + 1;
+    return n;
+  }, [r]);
   const faltan = useMemo(() => (r?.missing ?? []).filter((c) => !t || [c.name, c.document_id, c.ip, c.external_id].some((v) => v?.toLowerCase().includes(t))), [r, t]);
 
   const ver = (v: Vista) => {
@@ -110,12 +118,12 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
   const marcadas = r.items.filter((i) => elegidas.has(i.user_id));
   const unibles = marcadas.filter((i) => i.client && !i.linked);
 
-  const unir = async () => {
+  const unir = async (lista: CompareItem[]) => {
     const ok = await confirm({
       title: 'Unir con WispHub',
       message: (
         <>
-          Se unirán <strong>{formatNumber(unibles.length)}</strong> cuentas con su cliente de WispHub y se completarán los datos que falten (nombre,
+          Se unirán <strong>{formatNumber(lista.length)}</strong> cuentas con su cliente de WispHub y se completarán los datos que falten (nombre,
           cédula, teléfono). No se cambia lo que ya esté escrito.
           {overview.cut_mode !== 'manual' && ' Desde la próxima sincronización, WispHub podrá cortarlas y reactivarlas.'}
         </>
@@ -125,7 +133,7 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
     if (!ok) return;
     setOcupado(true);
     try {
-      const x = await api.billing.compareLink(unibles.map((i) => ({ user_id: i.user_id, external_id: i.client?.external_id ?? '' })));
+      const x = await api.billing.compareLink(lista.map((i) => ({ user_id: i.user_id, external_id: i.client?.external_id ?? '' })));
       const extras = [x.named ? `${formatNumber(x.named)} repetidas con el nombre puesto` : '', x.skipped ? `${formatNumber(x.skipped)} sin cambios` : ''].filter(Boolean);
       toast.success([`${formatNumber(x.linked)} unidas`, ...extras].join(', '));
       await comparar();
@@ -210,6 +218,7 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
           <div className="cell-main">
             <span className="row-inline">
               <span className="strong">{i.client.name || i.client.external_id}</span>
+              {i.client.name && <CopyButton text={i.client.name} />}
               <ExternalStatusBadge status={i.client.status} mapped={i.client.status_mapped} />
             </span>
             <span className="muted text-xs">{[i.client.document_id, i.client.plan, i.note].filter(Boolean).join(' · ')}</span>
@@ -231,7 +240,10 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
       header: 'Cliente en WispHub',
       render: (c) => (
         <div className="cell-main">
-          <span className="strong">{c.name || c.external_id}</span>
+          <span className="row-inline">
+            <span className="strong">{c.name || c.external_id}</span>
+            {c.name && <CopyButton text={c.name} />}
+          </span>
           <span className="muted text-xs">{[c.document_id, `servicio ${c.external_id}`].filter(Boolean).join(' · ')}</span>
         </div>
       ),
@@ -273,7 +285,7 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
             tone={x.tone}
             icon={x.icon}
             active={vista === x.key}
-            value={formatNumber(x.key === 'missing' ? r.missing.length : r.summary[x.key])}
+            value={formatNumber(x.key === 'missing' ? r.missing.length : cuantas[x.key] ?? 0)}
             onClick={() => ver(x.key)}
           />
         ))}
@@ -307,6 +319,11 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
             }}
           />
         </div>
+        {vista === 'por_unir' && filas.length > 0 && elegidas.size === 0 && (
+          <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void unir(filas)}>
+            <Link2 size={16} /> Unir las {formatNumber(filas.length)} con WispHub
+          </button>
+        )}
         <button type="button" className="btn btn-secondary" onClick={exportar}>
           <Download size={16} /> Descargar esta lista
         </button>
@@ -329,11 +346,11 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
               </button>
             )}
             {unibles.length > 0 && (
-              <button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={() => void unir()}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={() => void unir(unibles)}>
                 <Link2 size={14} /> Unir con WispHub ({formatNumber(unibles.length)})
               </button>
             )}
-            {vista !== 'ok' && (
+            {vista !== 'por_unir' && vista !== 'unidas' && (
               <button type="button" className="btn btn-danger-ghost btn-sm" disabled={ocupado} onClick={() => void deshabilitar()}>
                 <PowerOff size={14} /> Deshabilitar
               </button>
@@ -346,7 +363,7 @@ export function CompareTab({ overview, onGoToConnection, onChanged }: { overview
             selectable
             selected={elegidas}
             onSelectedChange={setElegidas}
-            emptyTitle="Ninguna cuenta en este grupo"
+            emptyTitle={vista === 'por_unir' ? 'Todas las que coinciden ya están unidas' : 'Ninguna cuenta en este grupo'}
             pagination={paginacion(filas.length)}
           />
         </>

@@ -8,6 +8,7 @@ import { db, insertId } from '../db/index.js';
 import { userStatus } from '../lib/access.js';
 import { HttpError, now } from '../lib/util.js';
 import { normalizeMac } from '../lib/deviceDetect.js';
+import { ligarConApp } from './devices.js';
 
 const DIGITOS = 6;
 const HORAS_POR_DEFECTO = 72;
@@ -27,13 +28,13 @@ function vigentes(q = db('activation_codes')) {
     .where((w) => w.whereNull('expires_at').orWhere('expires_at', '>', t));
 }
 
-/** Crea un código para un cliente. Si ya tenía uno sin usar, se revoca: uno vigente por cliente. */
-export async function crearCodigo({ userId, admin = null, horas, nota = '' }) {
+/** Crea un código para un cliente (y, si se da, para uno de sus dispositivos). El anterior sin usar se revoca. */
+export async function crearCodigo({ userId, deviceId = null, admin = null, horas, nota = '' }) {
   const user = await db('users').where({ id: Number(userId) }).first();
   if (!user) throw new HttpError(404, 'Cliente no encontrado');
   const validez = Math.max(1, Math.min(MAX_HORAS, Number(horas) || HORAS_POR_DEFECTO));
 
-  await vigentes(db('activation_codes').where({ user_id: user.id })).update({ revoked: true });
+  await vigentes(db('activation_codes').where({ user_id: user.id, device_id: deviceId })).update({ revoked: true });
 
   let code = '';
   for (let intento = 0; intento < 40 && !code; intento++) {
@@ -49,6 +50,7 @@ export async function crearCodigo({ userId, admin = null, horas, nota = '' }) {
   const id = await insertId(db, 'activation_codes', {
     code,
     user_id: user.id,
+    device_id: deviceId,
     created_by: admin?.id ?? null,
     created_by_username: admin?.username ?? null,
     created_at: t,
@@ -81,6 +83,8 @@ export async function canjear(codigo, { ip = '', mac = '', deviceId = '', userAg
     used_mac: normalizeMac(mac) || null,
     used_device: String(deviceId || userAgent || '').slice(0, 120) || null,
   });
+
+  if (fila.device_id && deviceId) await ligarConApp(fila.device_id, deviceId);
 
   return { user, code };
 }

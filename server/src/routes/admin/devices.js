@@ -5,10 +5,13 @@ import { adminOnly, isReseller } from '../../lib/auth.js';
 import { DEVICE_TYPES } from '../../lib/deviceDetect.js';
 import { logAction } from '../../lib/log.js';
 import { getSettings } from '../../lib/settings.js';
+import { accesoDe } from '../../services/accesoEquipo.js';
+import { crearCodigo } from '../../services/activacion.js';
 import { cancelInstall, queueInstall } from '../../services/agentInstall.js';
 import {
   HttpError, bool, int, now, oneOf, paging,
 } from '../../lib/util.js';
+import { publicBaseUrl } from '../../services/network.js';
 import {
   TYPE_LABEL, findDuplicateGroups, lastDeviceCheck, mergeDevices, orphanDevicesQuery, runInactivityCheck,
 } from '../../services/devices.js';
@@ -44,7 +47,8 @@ async function serializeDevices(rows) {
     return {
       id: d.id,
       name: d.name || '',
-      display_name: d.name || [d.brand, d.model].filter(Boolean).join(' ') || TYPE_LABEL[d.type],
+      display_name: d.name || [d.brand, d.model].filter(Boolean).join(' ')
+        || (d.connect_by && !d.last_seen_at ? 'Equipo por conectar' : TYPE_LABEL[d.type]),
       type: d.type,
       type_label: TYPE_LABEL[d.type] || d.type,
       type_locked: bool(d.type_locked),
@@ -70,6 +74,7 @@ async function serializeDevices(rows) {
       last_user_id: intOrNull(d.last_user_id),
       last_username: users.get(d.last_user_id)?.username || null,
       source: d.source,
+      connect_by: d.connect_by || null,
       notes: d.notes || '',
       last_ip: d.last_ip || null,
       last_activity: d.last_activity || null,
@@ -378,6 +383,20 @@ router.post('/devices', adminOnly, async (req, res) => {
 
 router.get('/devices/:id', async (req, res) => {
   res.json((await serializeDevices([await loadDevice(req, req.params.id)]))[0]);
+});
+
+/** Cómo se conecta: el código, el enlace propio o la MAC con la que entra. */
+router.get('/devices/:id/access', async (req, res) => {
+  res.json(await accesoDe(await loadDevice(req, req.params.id), await publicBaseUrl(req)));
+});
+
+/** Otro código para el mismo dispositivo (venció, o se reinstaló la app). */
+router.post('/devices/:id/code', adminOnly, async (req, res) => {
+  const device = await loadDevice(req, req.params.id);
+  if (!device.user_id || device.connect_by !== 'code') throw new HttpError(400, 'Este dispositivo no se conecta con código');
+  await crearCodigo({ userId: device.user_id, deviceId: device.id, admin: req.admin });
+  await logAction(req.admin, 'user.activation_code', 'user', device.user_id, { device_id: device.id });
+  res.status(201).json(await accesoDe(device, await publicBaseUrl(req)));
 });
 
 router.put('/devices/:id', adminOnly, async (req, res) => {

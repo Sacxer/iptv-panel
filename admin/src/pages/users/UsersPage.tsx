@@ -30,7 +30,7 @@ import { BulkBar, DataTable, type Column } from '../../components/DataTable';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
 import { SourceBadge, StatusBadge } from '../../components/StatusBadge';
-import { Badge, ChipGroup, PageHeader, Select } from '../../components/ui';
+import { Badge, ChipGroup, CopyButton, PageHeader, Select } from '../../components/ui';
 import type { TimeUnit, User, UserBulkInput, UserSource, UserStatusFilter } from '../../types';
 import { daysUntil, formatDate, formatDateTime, formatNumber, relativeExpiry } from '../../utils/format';
 import { contentSectionsText } from '../../utils/labels';
@@ -276,7 +276,10 @@ export function UsersPage() {
       sortKey: 'username',
       render: (u) => (
         <div className="cell-main">
-          <Link to={`/clientes/${u.id}`} className="link strong">{u.full_name || u.username}</Link>
+          <span className="row-inline copy-name">
+            <Link to={`/clientes/${u.id}`} className="link strong">{u.full_name || u.username}</Link>
+            <CopyButton text={u.full_name || u.username} />
+          </span>
           {u.full_name && <span className="muted text-sm">{u.username}</span>}
         </div>
       ),

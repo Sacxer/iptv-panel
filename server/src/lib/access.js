@@ -14,8 +14,12 @@ export function userStatus(user, at = now()) {
 export async function findUserByCredentials(username, password) {
   if (!username || password === undefined || password === null) return null;
   const user = await db('users').where({ username: String(username) }).first();
-  if (!user || user.password !== String(password)) return null;
-  return user;
+  if (!user) return null;
+  if (user.password === String(password)) return user;
+  // Contraseña propia de un dispositivo del cliente: los enlaces que se le devuelvan llevan esa misma.
+  const equipo = await db('devices').where({ user_id: user.id, access_key: String(password) })
+    .whereNot('inventory_status', 'retired').first('id');
+  return equipo ? { ...user, password: String(password), access_device_id: equipo.id } : null;
 }
 
 export async function userPackageIds(userId) {

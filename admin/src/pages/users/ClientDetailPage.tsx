@@ -14,10 +14,11 @@ import { DataTable } from '../../components/DataTable';
 import { DeviceIcon } from '../../components/DeviceIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/Toast';
-import { Badge, ChipGroup, ErrorState, PageHeader, PageLoader, StatCard, Tabs } from '../../components/ui';
+import { Badge, ChipGroup, CopyButton, ErrorState, PageHeader, PageLoader, StatCard, Tabs } from '../../components/ui';
 import type { Device, LogEntry, User, UserProfile, UserViews } from '../../types';
 import { formatDate, formatDateTime, formatNumber, logDetails, relativeExpiry, timeAgo, truncate } from '../../utils/format';
 import { contentSectionsText, DEVICE_OWNERSHIP, DEVICE_TYPE_LABEL, LOG_ACTION_LABEL } from '../../utils/labels';
+import { AddDeviceModal, DeviceAccessModal } from '../devices/AddDeviceModal';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from '../devices/DeviceModals';
 import { DecoPrepareModal } from '../devices/DecoPrepare';
 import { actionTone } from '../LogsPage';
@@ -109,8 +110,16 @@ export function ClientDetailPage() {
   return (
     <>
       <PageHeader
-        title={u.full_name || u.username}
-        subtitle={<>Cuenta <span className="mono">{u.username}</span> · #{u.id}</>}
+        title={
+          <span className="row-inline">
+            {u.full_name || u.username} <CopyButton text={u.full_name || u.username} />
+          </span>
+        }
+        subtitle={
+          <span className="row-inline">
+            Cuenta <span className="mono">{u.username}</span> {u.full_name && <CopyButton text={u.username} />} · #{u.id}
+          </span>
+        }
         actions={
           <>
             <Link to="/clientes" className="btn btn-ghost">
@@ -299,9 +308,13 @@ export function ClientDetailPage() {
 function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents: UserProfile['agents']; canEdit: boolean; onChanged: () => void }) {
   const lista = useAsync(() => api.devices.list({ user_id: user.id, page: 1, limit: 200, sort: 'last_seen_at', order: 'desc' }), [user.id]);
   const [detalle, setDetalle] = useState<number | null>(null);
-  const [form, setForm] = useState<{ device: Device | null } | null>(null);
+  const [form, setForm] = useState<Device | null>(null);
+  const [agregar, setAgregar] = useState(false);
+  const [acceso, setAcceso] = useState<Device | null>(null);
   const [asignar, setAsignar] = useState<Device | null>(null);
   const [preparar, setPreparar] = useState<number | null>(null);
+  const toast = useToast();
+  const confirm = useConfirm();
   const agente = new Map(agents.map((a) => [a.device_id, a.id]));
   const cambio = () => {
     setForm(null);
@@ -310,12 +323,37 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
     void lista.reload(true);
     onChanged();
   };
+  const eliminar = async (d: Device) => {
+    const ok = await confirm({
+      title: 'Eliminar dispositivo',
+      message:
+        d.connect_by === 'm3u' ? (
+          <>
+            <strong>{d.display_name}</strong> dejará de ver: su lista y su contraseña ya no servirán. Los demás equipos del cliente siguen igual.
+          </>
+        ) : (
+          <>
+            Se quita <strong>{d.display_name}</strong> de la lista. Si ya tiene la cuenta puesta sigue viendo, y vuelve a aparecer cuando se conecte.
+          </>
+        ),
+      confirmText: 'Eliminar',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.devices.remove(d.id);
+      toast.success('Dispositivo eliminado');
+      cambio();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
 
   return (
     <>
       {canEdit && (
         <div className="row row-end">
-          <button type="button" className="btn btn-primary" onClick={() => setForm({ device: null })}>
+          <button type="button" className="btn btn-primary" onClick={() => setAgregar(true)}>
             <Plus size={16} /> Agregar dispositivo
           </button>
         </div>
@@ -410,11 +448,19 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
                             <Wand2 size={14} /> Preparar
                           </button>
                         )}
-                        <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Editar" onClick={() => setForm({ device: d })}>
+                        {d.connect_by && (
+                          <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Cómo se conecta" onClick={() => setAcceso(d)}>
+                            <KeyRound size={15} />
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Editar" onClick={() => setForm(d)}>
                           <Pencil size={15} />
                         </button>
                         <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Pasar a otro cliente" onClick={() => setAsignar(d)}>
                           <UserRoundPlus size={15} />
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Eliminar" onClick={() => void eliminar(d)}>
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     ),
@@ -430,14 +476,24 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
         onClose={() => setDetalle(null)}
         onEdit={(d) => {
           setDetalle(null);
-          setForm({ device: d });
+          setForm(d);
         }}
         onAssign={(d) => {
           setDetalle(null);
           setAsignar(d);
         }}
       />
-      <DeviceFormModal open={form !== null} device={form?.device ?? null} user={user} onClose={() => setForm(null)} onSaved={cambio} />
+      <AddDeviceModal
+        open={agregar}
+        user={user}
+        onClose={() => setAgregar(false)}
+        onSaved={() => {
+          void lista.reload(true);
+          onChanged();
+        }}
+      />
+      <DeviceAccessModal device={acceso} canEdit={canEdit} onClose={() => setAcceso(null)} />
+      <DeviceFormModal open={form !== null} device={form} onClose={() => setForm(null)} onSaved={cambio} />
       <AssignDeviceModal device={asignar} onClose={() => setAsignar(null)} onSaved={cambio} />
       <DecoPrepareModal agentId={preparar} user={user} onClose={() => setPreparar(null)} onSent={cambio} />
     </>

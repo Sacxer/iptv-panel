@@ -2,9 +2,10 @@
 import crypto from 'node:crypto';
 import { db, insertId } from '../db/index.js';
 import { clientIp } from '../lib/access.js';
-import { detectDevice } from '../lib/deviceDetect.js';
+import { detectDevice, normalizeMac } from '../lib/deviceDetect.js';
 import { getSettings } from '../lib/settings.js';
 import { bool, now } from '../lib/util.js';
+import { redPropia } from './decoAdb.js';
 import { anotarIp } from './historialCliente.js';
 
 export const TYPE_LABEL = {
@@ -50,7 +51,11 @@ export function isCompatible(device, info) {
   if (info.uid && String(device.uid || '').startsWith('id:')) return false; // dos equipos con la app propia nunca se unen
   const infoGeneric = info.confidence === 'low' && !info.model;
   if (infoGeneric || isGenericDevice(device)) return true;
-  if (info.model && device.model) return normModel(info.model) === normModel(device.model);
+  if (info.model && device.model) {
+    // Una app dice «Allwinner GS-HA2X-KO01» y otra «GS-HA2X-KO01»: es el mismo.
+    const [a, b] = [normModel(info.model), normModel(device.model)].sort((x, y) => x.length - y.length);
+    return a === b || (a.length >= 5 && b.endsWith(a));
+  }
   return info.type === device.type;
 }
 
@@ -92,6 +97,7 @@ export async function raiseAlert(device, type, message, userId = null) {
  *   3) firma antigua con la versión completa    → equipos registrados antes de este cambio
  *   4) MAC enviada por la app propia            → equipos registrados a mano
  *   5) mismo cliente, misma IP, visto hace poco y compatible → se une y se recuerda el alias
+ * Si entró con la contraseña propia de un dispositivo (ver accesoEquipo.js), es ese, sin buscar más.
  */
 export async function recordDeviceSeen(req, user, activity) {
   try {
@@ -101,20 +107,22 @@ export async function recordDeviceSeen(req, user, activity) {
     const viaQuery = Boolean(did && !req.get('x-device-id'));
     const headers = viaQuery ? { ...req.headers, 'x-device-id': did } : req.headers;
     const info = detectDevice(userAgent, headers);
-    if (!info.uid && !userAgent) return null;
-    const uid = info.uid ? `id:${info.uid}`.slice(0, 128) : `ua:${user.id}:${sha1(normalizeUserAgent(userAgent))}`;
+    const suId = user.access_device_id || null;
+    if (!suId && !info.uid && !userAgent) return null;
+    const buscar = () => (suId ? db('devices').where({ id: suId }).first() : findByUid(uid));
+    const uid = suId ? `clave:${suId}` : info.uid ? `id:${info.uid}`.slice(0, 128) : `ua:${user.id}:${sha1(normalizeUserAgent(userAgent))}`;
     const ip = clientIp(req);
 
     const throttleKey = `${uid}|${user.id}|${ip}`;
     const last = lastWrite.get(throttleKey);
     // Aunque no toque escribir, se devuelve el equipo: quien llama lo usa (p. ej. la tarea del agente).
-    if (WRITE_THROTTLE_MS > 0 && last && Date.now() - last < WRITE_THROTTLE_MS) return findByUid(uid);
+    if (WRITE_THROTTLE_MS > 0 && last && Date.now() - last < WRITE_THROTTLE_MS) return buscar();
     lastWrite.set(throttleKey, Date.now());
     if (lastWrite.size > 50_000) lastWrite.clear();
     void anotarIp(user.id, ip);
 
     const t = now();
-    let device = await findByUid(uid);
+    let device = await buscar();
     // La MAC es lo único que no cambia: ni porque la ONU le dé otra IP, ni porque reinstalen la app.
     // Si el equipo la manda y ya hay un aparato con esa MAC, es el mismo aparato, aunque la firma sea otra.
     if (!device && info.mac) {
@@ -139,6 +147,7 @@ export async function recordDeviceSeen(req, user, activity) {
         .where((w) => w.where('user_id', user.id).orWhere('last_user_id', user.id))
         .where('last_ip', ip)
         .where('last_seen_at', '>=', t - MERGE_WINDOW_SECONDS)
+        .whereNull('access_key') // esos solo se reconocen por su contraseña
         .whereNot('inventory_status', 'retired')
         .orderBy('last_seen_at', 'desc');
       // Dos equipos con MAC distinta no son el mismo, por más que compartan la IP de la casa.
@@ -156,9 +165,10 @@ export async function recordDeviceSeen(req, user, activity) {
     }
     // El mismo aparato se registraba dos veces: una por la app y otra por la API Xtream, porque cada una
     // llega con una firma distinta. Con la MAC ya se sabe que son el mismo, así que se unen solos.
-    if (device && info.mac) {
+    if (device && info.mac && !suId) {
       const gemelos = await db('devices')
         .where('mac', info.mac)
+        .whereNull('access_key')
         .whereNot('id', device.id)
         .whereNot('inventory_status', 'retired');
       if (gemelos.length) {
@@ -211,7 +221,9 @@ export async function recordDeviceSeen(req, user, activity) {
     const specific = !viaQuery && (info.confidence === 'high' || Boolean(info.model));
     // Una firma más específica (con modelo/tipo) mejora los datos de un equipo que solo se conocía por la app.
     if (specific || !device.user_agent) patch.user_agent = userAgent;
-    if (!bool(device.type_locked) && info.type !== 'unknown' && (specific || device.type === 'unknown')) patch.type = info.type;
+    // El agente ya dijo que es un TV box: que la app se crea una tablet no lo cambia.
+    const yaEsTvbox = device.type === 'tvbox' && device.serial && ['tablet', 'mobile'].includes(info.type);
+    if (!bool(device.type_locked) && info.type !== 'unknown' && !yaEsTvbox && (specific || device.type === 'unknown')) patch.type = info.type;
     for (const k of ['brand', 'model', 'os']) if (info[k] && !device[k]) patch[k] = info[k];
     if (info.mac && info.mac !== device.mac) patch.mac = info.mac; // la que mande el equipo es la buena
     if (info.app && (!device.app || (specific && info.app !== 'Navegador'))) patch.app = info.app;
@@ -239,6 +251,79 @@ export async function recordDeviceSeen(req, user, activity) {
   }
 }
 
+/** Cliente que usa esa dirección de nuestra red, si en la última semana solo la ha usado uno. */
+async function clienteEn(ip, t) {
+  if (!redPropia(ip)) return null;
+  const ids = await db('user_ips').where({ ip }).where('last_seen_at', '>=', t - 7 * 86400).distinct('user_id').pluck('user_id');
+  return ids.length === 1 ? ids[0] : null;
+}
+
+const versionAndroid = (os) => String(os || '').replace(/^Android\s*/i, '').replace(/(\.0)+$/, '');
+
+/**
+ * Pasa a Dispositivos lo que el propio TV box dice de sí (por el agente o por ADB): marca, modelo, serie y
+ * MAC, que las apps como TiviMate no envían. Devuelve el id del dispositivo.
+ *
+ * Es el de `deviceId` o el que tenga esa MAC. Si no, el único TV box sin identificar de ese cliente en esa
+ * casa con el mismo Android. Si hay duda no se adivina: se registra aparte.
+ * `llama`: el equipo habló por su cuenta (agente). Encontrarlo por ADB no cuenta como que se conectó.
+ */
+export async function anotarEquipo(info, { deviceId = null, ip = '', userId = null, llama = true } = {}) {
+  const t = now();
+  const mac = normalizeMac(info.mac);
+  const dir = String(ip || '').replace(/^::ffff:/i, '');
+  const duenio = userId ?? await clienteEn(dir, t);
+  let device = deviceId ? await db('devices').where({ id: deviceId }).first() : null;
+  const porMac = mac ? await db('devices').where({ mac }).whereNot('inventory_status', 'retired').modify((q) => {
+    if (device) q.whereNot('id', device.id);
+  }).orderBy('last_seen_at', 'desc').first() : null;
+  if (porMac && device && !porMac.access_key && (!porMac.user_id || !device.user_id || porMac.user_id === device.user_id)) {
+    const queda = keepScore(porMac) > keepScore(device) ? porMac : device;
+    await mergeDevices(queda.id, [queda === device ? porMac.id : device.id]);
+    device = await db('devices').where({ id: queda.id }).first();
+  }
+  device ||= porMac;
+  if (!device && duenio) {
+    const enCasa = (await db('devices').where({ user_id: duenio }).whereIn('last_ip', [dir, `::ffff:${dir}`]).where('last_seen_at', '>=', t - 7 * 86400)
+      .whereNot('inventory_status', 'retired').whereNull('mac').whereNull('model').whereNull('access_key')
+      .whereIn('type', ['tvbox', 'unknown']))
+      .filter((d) => !d.os || !info.android || versionAndroid(d.os) === versionAndroid(info.android));
+    if (enCasa.length === 1) device = enCasa[0];
+  }
+  if (!device) {
+    const settings = await getSettings();
+    return insertId(db, 'devices', {
+      type: 'tvbox', brand: info.brand || null, model: info.model || null, os: info.android ? `Android ${info.android}` : null,
+      mac: mac || null, serial: info.serial || null, ownership: settings.tvbox_default_ownership,
+      inventory_status: duenio ? 'assigned' : 'available', user_id: duenio, last_user_id: duenio, source: 'auto',
+      last_ip: dir || null, last_activity: llama ? 'agent' : null, first_seen_at: llama ? t : null, last_seen_at: llama ? t : null,
+      created_at: t, updated_at: t,
+    });
+  }
+  const patch = {};
+  for (const k of ['brand', 'model', 'serial']) if (info[k] && !device[k]) patch[k] = String(info[k]).slice(0, 100);
+  if (info.android && !device.os) patch.os = `Android ${info.android}`;
+  if (mac && mac !== device.mac) patch.mac = mac;
+  if (!bool(device.type_locked) && device.type !== 'tvbox') patch.type = 'tvbox';
+  if (!device.user_id && duenio && device.inventory_status !== 'retired') Object.assign(patch, { user_id: duenio, inventory_status: 'assigned' });
+  // Sin ninguna app conocida, que el equipo responda es lo único que dice que sigue encendido.
+  if (llama && !device.user_agent) Object.assign(patch, { last_seen_at: t, last_ip: dir || null, last_activity: 'agent' });
+  if (Object.keys(patch).length) await db('devices').where({ id: device.id }).update({ ...patch, updated_at: t });
+  return device.id;
+}
+
+/** Une el dispositivo agregado con código al equipo que lo escribió (el ID que manda nuestra app). */
+export async function ligarConApp(deviceId, appDeviceId) {
+  const device = await db('devices').where({ id: deviceId }).first();
+  const uid = `id:${String(appDeviceId || '').trim()}`.slice(0, 128);
+  if (!device || uid === 'id:' || device.uid === uid) return;
+  const otro = await findByUid(uid);
+  if (otro && otro.id !== device.id) await mergeDevices(device.id, [otro.id]);
+  await db('device_aliases').where({ uid }).del();
+  if (device.uid) await addAlias(device.uid, device.id, now());
+  await db('devices').where({ id: device.id }).update({ uid });
+}
+
 /* --------------------------------- Duplicados y fusión --------------------------------- */
 
 /** Puntaje para elegir qué registro conservar al fusionar. */
@@ -250,7 +335,8 @@ function keepScore(d) {
 
 /** Grupos de dispositivos que parecen ser el mismo equipo. */
 export async function findDuplicateGroups() {
-  const devices = await db('devices').whereNot('inventory_status', 'retired');
+  // Los que entran con su propia contraseña ya están separados a propósito.
+  const devices = await db('devices').whereNot('inventory_status', 'retired').whereNull('access_key');
   const groups = new Map();
   const owner = (d) => (d.user_id ?? d.last_user_id ?? null);
   const push = (key, reason, d) => {
@@ -311,7 +397,7 @@ export async function mergeDevices(targetId, sourceIds) {
     const newest = all.reduce((a, b) => (Number(b.last_seen_at || 0) > Number(a.last_seen_at || 0) ? b : a));
     const specificUa = all.filter((d) => d.model || SPECIFIC_TYPES.includes(d.type)).sort((a, b) => Number(b.last_seen_at || 0) - Number(a.last_seen_at || 0))[0];
     const patch = { updated_at: t };
-    for (const k of ['name', 'brand', 'model', 'os', 'app', 'mac', 'serial', 'user_id', 'last_user_id']) {
+    for (const k of ['name', 'brand', 'model', 'os', 'app', 'mac', 'serial', 'user_id', 'last_user_id', 'connect_by', 'access_key']) {
       if (!target[k]) {
         const found = sources.find((s) => s[k]);
         if (found) patch[k] = found[k];
@@ -329,7 +415,10 @@ export async function mergeDevices(targetId, sourceIds) {
     patch.user_agent = (specificUa || newest).user_agent;
     const notes = all.map((d) => d.notes).filter(Boolean);
     if (notes.length > 1) patch.notes = [...new Set(notes)].join('\n');
+    if (patch.access_key) await trx('devices').whereIn('id', ids).update({ access_key: null }); // es única
     await trx('devices').where({ id: target.id }).update(patch);
+    await trx('deco_agents').whereIn('device_id', ids).update({ device_id: target.id });
+    await trx('activation_codes').whereIn('device_id', ids).update({ device_id: target.id });
 
     for (const s of sources) {
       if (s.uid) {
@@ -356,7 +445,8 @@ export async function mergeDevices(targetId, sourceIds) {
 /** Equipos detectados automáticamente cuyo cliente ya no existe (no toca los de la empresa ni los registrados a mano). */
 export function orphanDevicesQuery() {
   return db('devices').where({ source: 'auto' }).whereNot('ownership', 'company')
-    .whereNull('user_id').whereNull('last_user_id');
+    .whereNull('user_id').whereNull('last_user_id')
+    .whereNotIn('id', db('deco_agents').whereNotNull('device_id').select('device_id'));
 }
 
 /** Borra los equipos detectados automáticamente de clientes que se eliminan. */

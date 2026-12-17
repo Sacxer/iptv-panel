@@ -10,12 +10,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
+import { normalizeMac } from '../lib/deviceDetect.js';
 import { logAction } from '../lib/log.js';
 import { HttpError, int, now } from '../lib/util.js';
 import {
   agentConfText, checkPrepare, getSetup, prepareAgent, TVBOX_DIR, TVBOX_FILES,
 } from './decos.js';
 import { OWN_PACKAGE, removableApps, tipoDeDeco } from './decoPtovision.js';
+import { anotarEquipo } from './devices.js';
 
 export const ADB_PORT = 5555;
 const ADB = process.env.ADB_PATH || 'adb';
@@ -180,6 +182,8 @@ export async function probeDevice(ip) {
   }
   const model = await prop('ro.product.model');
   const agente = await adb(['-s', target, 'shell', 'ls', '/system/iptv-agente/iptv-agente.sh'], { timeout: 15_000 });
+  const red = await adb(['-s', target, 'shell', 'cat /sys/class/net/eth0/address /sys/class/net/wlan0/address'], { timeout: 15_000 });
+  const mac = (red.out.match(/([0-9a-f]{2}:){5}[0-9a-f]{2}/gi) || []).map(normalizeMac).find(Boolean) || '';
   // Apps que no vienen de fábrica: para saber qué IPTV tiene hoy y si ya está la nuestra.
   const lista = await adb(['-s', target, 'shell', 'pm', 'list', 'packages', '-3'], { timeout: 20_000 });
   const apps = [...lista.out.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]);
@@ -195,6 +199,7 @@ export async function probeDevice(ip) {
     android: await prop('ro.build.version.release'),
     serial: await prop('ro.serialno'),
     has_agent: agente.ok && !/no such file/i.test(agente.out),
+    mac,
   };
 }
 
@@ -280,6 +285,9 @@ export async function startClientSearch(admin) {
       await adb(['disconnect', parseTarget(dir).target], { timeout: 10_000 });
       // La cuenta se propone sola únicamente si en esa dirección hay un solo cliente y estuvo hace poco.
       const seguro = users.length === 1 && now() - users[0].last_seen_at < SAME_CLIENT_SECONDS;
+      if (seguro && equipo.authorized) {
+        await anotarEquipo(equipo, { ip: parseTarget(dir).ip, userId: users[0].id, llama: false }).catch(() => {});
+      }
       job.devices.push({ ...equipo, users, user: seguro ? { id: users[0].id, username: users[0].username } : null });
     });
     await logAction(admin, 'deco.adb_search', 'deco', null, { clientes: job.total, equipos: job.devices.length }).catch(() => {});

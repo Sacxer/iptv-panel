@@ -12,6 +12,7 @@ import type { Device } from '../../types';
 import { formatDateTime, formatNumber, timeAgo } from '../../utils/format';
 import { AlertsTab } from './AlertsTab';
 import { DecosTab } from './DecosTab';
+import { AddDeviceModal } from './AddDeviceModal';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from './DeviceModals';
 import { DevicesTab, EMPTY_FILTERS, type DeviceFilters } from './DevicesTab';
 import { DuplicatesModal } from './DuplicatesModal';
@@ -34,6 +35,7 @@ export function DevicesPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Device | null>(null);
   const [assigning, setAssigning] = useState<Device | null>(null);
   const [checking, setChecking] = useState(false);
@@ -155,8 +157,16 @@ export function DevicesPage() {
                 <button type="button" className="btn btn-secondary" onClick={() => void runCheck()} disabled={checking}>
                   {checking ? <Spinner size={14} /> : <ScanSearch size={16} />} Revisar ahora
                 </button>
-                <button type="button" className="btn btn-primary" onClick={() => { setEditing(null); setFormOpen(true); }}>
-                  <Plus size={16} /> Registrar dispositivo
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  title="Anotar un equipo de la empresa antes de entregarlo"
+                  onClick={() => { setEditing(null); setFormOpen(true); }}
+                >
+                  <Archive size={16} /> Registrar en bodega
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
+                  <Plus size={16} /> Agregar dispositivo
                 </button>
               </>
             )}
@@ -243,6 +253,7 @@ export function DevicesPage() {
           setAssigning(d);
         }}
       />
+      <AddDeviceModal open={addOpen} onClose={() => setAddOpen(false)} onSaved={changed} />
       <DeviceFormModal
         open={formOpen}
         device={editing}

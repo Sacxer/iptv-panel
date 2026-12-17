@@ -48,7 +48,9 @@ import type {
   DecoPackage,
   DecoPrepareInput,
   DecoSetup,
+  ConnectBy,
   Device,
+  DeviceAccess,
   DeviceAlert,
   DeviceAlertStatus,
   DeviceAlertType,
@@ -385,6 +387,8 @@ export const api = {
     activationCodes: (id: number) => get<ActivationCode[]>(`/users/${id}/activation-codes`),
     createActivationCode: (id: number, input?: { hours?: number; note?: string }) =>
       post<NewActivationCode>(`/users/${id}/activation-code`, input ?? {}),
+    addDevice: (id: number, input: { connect_by: ConnectBy; name?: string; notes?: string; mac?: string }) =>
+      post<DeviceAccess>(`/users/${id}/devices`, input),
     revokeActivationCode: (id: number, codeId: number) => del(`/users/${id}/activation-codes/${codeId}`),
   },
 
@@ -488,6 +492,8 @@ export const api = {
     list: (params: DeviceListParams) => get<Paginated<Device>>('/devices', { ...params }),
     stats: () => get<DeviceStats>('/devices/stats'),
     get: (id: number) => get<Device>(`/devices/${id}`),
+    access: (id: number) => get<DeviceAccess>(`/devices/${id}/access`),
+    newCode: (id: number) => post<DeviceAccess>(`/devices/${id}/code`),
     create: (input: Partial<DeviceInput>) => post<Device>('/devices', input),
     update: (id: number, input: Partial<DeviceInput>) => put<Device>(`/devices/${id}`, input),
     remove: (id: number) => del(`/devices/${id}`),

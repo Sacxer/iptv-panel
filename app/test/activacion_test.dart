@@ -110,6 +110,26 @@ void main() {
       );
     });
 
+    test('por MAC: entra si está registrada y, si no, espera sin molestar', () async {
+      final (si, reqs) = fakeClient({'ok': true, 'server_name': 'PTOVS', 'user': {'username': 'c9', 'password': 'k9'}});
+      final r = await activarPorMac(urls: const ['http://portal.test'], client: si);
+      expect(r.cuenta?.username, 'c9');
+      expect(jsonDecode(reqs.single.body), {'by': 'mac'});
+
+      final (no, _) = fakeClient({'error': 'Esta MAC todavía no está registrada'}, status: 404);
+      final espera = await activarPorMac(urls: const ['http://portal.test'], client: no);
+      expect(espera.cuenta, isNull);
+      expect(espera.seguir, isTrue);
+    });
+
+    test('por MAC: con un portal viejo deja de preguntar', () async {
+      final (viejo, reqs) = fakeClient({'error': 'El código son seis dígitos'}, status: 400);
+      final r = await activarPorMac(urls: const ['http://uno.test', 'http://dos.test'], client: viejo);
+      expect(r.cuenta, isNull);
+      expect(r.seguir, isFalse);
+      expect(reqs.length, 1);
+    });
+
     test('la app trae la dirección del portal adentro', () {
       expect(AppConfig.tienePortalPropio, isTrue);
       expect(AppConfig.portalUrls, isNotEmpty);

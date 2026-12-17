@@ -56,14 +56,11 @@ function emptyDevice(): DeviceInput {
 export function DeviceFormModal({
   open,
   device,
-  user = null,
   onClose,
   onSaved,
 }: {
   open: boolean;
   device: Device | null;
-  /** Cliente ya elegido (desde su ficha). */
-  user?: { id: number; username: string } | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -95,10 +92,10 @@ export function DeviceFormModal({
       });
       setClientLabel(device.username ? `${device.username}${device.client_name ? ` · ${device.client_name}` : ''}` : '');
     } else {
-      setForm({ ...emptyDevice(), ...(user ? { user_id: user.id, inventory_status: 'assigned' as const } : {}) });
-      setClientLabel(user?.username ?? '');
+      setForm(emptyDevice());
+      setClientLabel('');
     }
-  }, [open, device, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, device]);
 
   const set = <K extends keyof DeviceInput>(k: K, v: DeviceInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -489,7 +486,10 @@ export function DeviceDetailModal({
             <DetailRow label="Última cuenta usada">
               <span className={foreign ? 'text-red strong' : ''}>{d.last_username ?? '—'}</span>
             </DetailRow>
-            <DetailRow label="App">{d.app || '—'}</DetailRow>
+            <DetailRow label="App">
+              {[d.app, d.app_version].filter(Boolean).join(' ') || '—'}
+              {!d.model && d.app && <span className="muted text-xs"> · esta app no dice la marca ni el modelo</span>}
+            </DetailRow>
             <DetailRow label="Última actividad">
               {d.last_activity ? DEVICE_ACTIVITY_LABEL[d.last_activity] ?? d.last_activity : '—'}
             </DetailRow>

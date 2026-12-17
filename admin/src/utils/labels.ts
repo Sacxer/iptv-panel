@@ -146,6 +146,7 @@ export const DEVICE_ACTIVITY_LABEL: Record<DeviceActivity, string> = {
   m3u: 'Lista M3U',
   stream: 'Reproducción',
   app: 'App',
+  agent: 'Control remoto',
 };
 
 export const DEVICE_SOURCE_LABEL: Record<DeviceSource, string> = {

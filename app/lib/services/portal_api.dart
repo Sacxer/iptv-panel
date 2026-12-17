@@ -282,6 +282,60 @@ Future<ActivationResult> activarConCodigo({
   }
 }
 
+/// Pregunta al portal si la MAC de este equipo ya está registrada a un cliente.
+///
+/// Mientras no lo esté devuelve `cuenta: null`, sin errores: la pantalla sigue pidiendo el código y vuelve
+/// a preguntar. `seguir` es `false` si no tiene caso insistir (un portal viejo que no conoce esta forma, y
+/// que contaría cada pregunta como un código errado).
+Future<({ActivationResult? cuenta, bool seguir})> activarPorMac({
+  List<String>? urls,
+  http.Client? client,
+}) async {
+  final http.Client c = client ?? http.Client();
+  try {
+    for (final url in urls ?? AppConfig.portalUrls) {
+      final endpoint = ServerEndpoint(url);
+      try {
+        final res = await c
+            .post(
+              Uri.parse('${endpoint.url}/api/client/activate'),
+              headers: {
+                ...Device.headers,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({'by': 'mac'}),
+            )
+            .timeout(AppConfig.apiTimeout);
+        final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+        if (res.statusCode == 200) {
+          final j = asMap(jsonDecode(body));
+          final user = asMap(j['user']);
+          final usuario = str(user['username']);
+          final clave = str(user['password']);
+          if (usuario.isEmpty || clave.isEmpty) continue;
+          return (
+            cuenta: ActivationResult(
+              serverUrl: endpoint.url,
+              serverName: str(j['server_name']),
+              username: usuario,
+              password: clave,
+            ),
+            seguir: false,
+          );
+        }
+        // Contestó el portal: no se prueban las otras direcciones.
+        if (_motivoDelPortal(body).isNotEmpty) return (cuenta: null, seguir: res.statusCode != 400);
+      } catch (_) {
+        // Sin red o no es el portal: se prueba la siguiente dirección.
+      }
+    }
+    return (cuenta: null, seguir: true);
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
 /// Activa el equipo probando las direcciones que trae la app, en orden, hasta que una sea el
 /// portal de verdad. Si el portal contesta que el código no sirve, no se prueba ninguna más:
 /// ese mensaje es el que el cliente tiene que leer.

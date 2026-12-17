@@ -17,6 +17,7 @@ import {
 } from '../lib/util.js';
 import { crearCodigo, revocarCodigo } from './activacion.js';
 import { latestPublished } from './appReleases.js';
+import { anotarEquipo } from './devices.js';
 import {
   OWN_PACKAGE, activeUser, installAppScript, momentoLibre, onlyOursScript, optimizeScript, removableApps, sendAccountScript,
   tareaAutomatica, tipoDeDeco, validateRemovable,
@@ -384,6 +385,13 @@ export async function handlePoll(agent, body, ip) {
     if (deviceId) patch.device_id = deviceId;
   }
   await db('deco_agents').where({ id: agent.id }).update(patch);
+  try {
+    const suyo = patch.device_id || agent.device_id || null;
+    const deviceId = await anotarEquipo({ ...agent, ...patch }, { deviceId: suyo, ip });
+    if (deviceId !== suyo || !agent.device_id) await db('deco_agents').where({ id: agent.id }).update({ device_id: deviceId });
+  } catch (err) {
+    console.error(`TV box ${agent.id}: no se pudo pasar a Dispositivos:`, err.message);
+  }
   await closeStale(t, agent.id);
 
   const lines = [`interval=${pollSeconds(agent, settings, t)}`];

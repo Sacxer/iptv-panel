@@ -1,0 +1,165 @@
+// Agregar dispositivos (código, MAC, lista propia) y que lo que informan los TV box llegue a Dispositivos.
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+
+process.env.TRUST_PROXY = 'true'; // para simular desde qué casa llega cada equipo
+process.env.DEVICE_THROTTLE_MS = '0';
+const { startTestServer } = await import('./helpers.js');
+const { detectDevice } = await import('../src/lib/deviceDetect.js');
+
+let ctx;
+let n = 0;
+before(async () => { ctx = await startTestServer(); });
+after(async () => ctx.stop());
+
+const cliente = async () => (await ctx.api('POST', '/api/admin/users', { username: `zz-eq${++n}`, password: 'clave12345' })).data;
+const agregar = (u, cuerpo) => ctx.api('POST', `/api/admin/users/${u.id}/devices`, cuerpo);
+const equipos = async (u) => (await ctx.api('GET', `/api/admin/devices?user_id=${u.id}`)).data.data;
+const equipo = async (id) => (await ctx.api('GET', `/api/admin/devices/${id}`)).data;
+const entrar = (usuario, clave, ua, ip = '172.16.50.1', extra = {}) => ctx.api('GET', `/player_api.php?username=${usuario}&password=${clave}`, undefined, {
+  auth: false, headers: { 'User-Agent': ua, 'X-Forwarded-For': ip, ...extra },
+});
+const APP = (id, mac, ip) => ({ auth: false, headers: {
+  'User-Agent': 'IPTVPlayer/1.0 (Android 7.1.2; TVN 01)', 'X-Device-Id': id, 'X-Device-Type': 'tvbox', 'X-Device-Brand': 'Allwinner',
+  'X-Device-Model': 'TVN 01', ...(mac ? { 'X-Device-Mac': mac } : {}), 'X-Forwarded-For': ip || '172.16.50.1',
+} });
+const TIVI = 'TiviMate/5.3.3 (Android 7.1.2)';
+
+describe('agregar un dispositivo a un cliente', () => {
+  test('lista propia: entra con su contraseña, se sabe cuál es y borrarlo no afecta a los demás', async () => {
+    const u = await cliente();
+    const sala = (await agregar(u, { connect_by: 'm3u', name: 'Sala' })).data;
+    const cuarto = (await agregar(u, { connect_by: 'm3u', name: 'Cuarto' })).data;
+    const clave = sala.xtream.password;
+    assert.notEqual(clave, cuarto.xtream.password);
+    assert.ok(sala.m3u_url.includes(clave));
+
+    const r = await entrar(u.username, clave, TIVI);
+    assert.equal(r.data.user_info.auth, 1);
+    assert.equal(r.data.user_info.password, clave, 'la app sigue usando la contraseña del equipo');
+    await entrar(u.username, cuarto.xtream.password, TIVI);
+    const lista = await equipos(u);
+    assert.equal(lista.length, 2, 'misma app y misma casa, pero no se mezclan');
+    const s = lista.find((d) => d.name === 'Sala');
+    assert.deepEqual([s.app, s.os, s.type, s.connect_by], ['TiviMate', 'Android 7.1.2', 'tvbox', 'm3u']);
+    assert.equal('access_key' in s, false, 'la contraseña no sale en el listado');
+
+    const m3u = await ctx.api('GET', new URL(sala.m3u_url).pathname + new URL(sala.m3u_url).search, undefined, { auth: false, raw: true });
+    assert.equal(m3u.status, 200);
+    await entrar(u.username, 'clave12345', TIVI);
+    assert.equal((await equipos(u)).length, 3, 'la cuenta normal sigue sirviendo y va aparte');
+
+    await ctx.api('DELETE', `/api/admin/devices/${sala.device_id}`);
+    assert.equal((await entrar(u.username, clave, TIVI)).data.user_info.auth, 0);
+    assert.equal((await entrar(u.username, cuarto.xtream.password, TIVI)).data.user_info.auth, 1);
+  });
+
+  test('la contraseña de un dispositivo no sirve con otro cliente', async () => {
+    const [a, b] = [await cliente(), await cliente()];
+    const x = (await agregar(a, { connect_by: 'm3u' })).data;
+    assert.equal((await entrar(b.username, x.xtream.password, TIVI)).data.user_info.auth, 0);
+  });
+
+  test('código: cada dispositivo tiene el suyo y se llena con los datos del equipo que lo usó', async () => {
+    const u = await cliente();
+    const uno = (await agregar(u, { connect_by: 'code', name: 'Sala' })).data;
+    const dos = (await agregar(u, { connect_by: 'code', name: 'Cuarto' })).data;
+    assert.equal((await ctx.api('GET', `/api/admin/devices/${uno.device_id}/access`)).data.code.code, uno.code.code, 'el segundo no anula el primero');
+    const r = await ctx.api('POST', '/api/client/activate', { code: uno.code.code }, APP('app-sala', 'AA:11:22:33:44:01'));
+    assert.equal(r.data.user.username, u.username);
+    const d = await equipo(uno.device_id);
+    assert.deepEqual([d.name, d.model, d.mac, d.device_id], ['Sala', 'TVN 01', 'AA:11:22:33:44:01', 'app-sala']);
+    assert.equal((await equipos(u)).length, 2, 'no aparece un tercero');
+    assert.equal((await ctx.api('GET', `/api/admin/devices/${uno.device_id}/access`)).data.code, null, 'ya se usó');
+    assert.ok((await ctx.api('POST', `/api/admin/devices/${uno.device_id}/code`)).data.code.code);
+    assert.ok(dos.code.code);
+  });
+
+  test('MAC: la app entra sola, solo desde la red propia y solo si se registró para eso', async () => {
+    const u = await cliente();
+    const mac = 'AA:11:22:33:44:02';
+    const pedir = (ip, m = mac) => ctx.api('POST', '/api/client/activate', { by: 'mac' }, APP('app-mac', m, ip));
+    assert.equal((await pedir('172.16.50.9')).status, 404);
+    assert.equal((await agregar(u, { connect_by: 'mac', mac: 'no-es' })).status, 400);
+    const a = (await agregar(u, { connect_by: 'mac', mac: 'aa-11-22-33-44-02' })).data;
+    assert.equal(a.mac, mac);
+    assert.equal((await pedir('190.1.2.3')).status, 403, 'desde internet no');
+    const r = await pedir('172.16.50.9');
+    assert.equal(r.data.user.username, u.username);
+    assert.equal((await equipos(u)).length, 1);
+    assert.equal((await equipo(a.device_id)).model, 'TVN 01');
+
+    const otro = await cliente();
+    assert.equal((await agregar(otro, { connect_by: 'mac', mac })).status, 409, 'ya es de otro cliente');
+    // Una MAC anotada en el inventario, sin pedir la entrada automática, no da acceso.
+    await ctx.api('POST', '/api/admin/devices', { mac: 'AA:11:22:33:44:03', user_id: u.id });
+    assert.equal((await pedir('172.16.50.9', 'AA:11:22:33:44:03')).status, 404);
+    await ctx.api('POST', `/api/admin/users/${u.id}/suspend`, { reason: 'x' });
+    assert.equal((await pedir('172.16.50.9')).status, 403);
+  });
+});
+
+describe('lo que informa el TV box llega a Dispositivos', () => {
+  let clave;
+  let serie = 0;
+  const hablar = async (token, texto, ip) => {
+    const res = await fetch(`${ctx.base}/api/deco/poll`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${token}`, 'X-Forwarded-For': ip }, body: texto });
+    assert.equal(res.status, 200, await res.text());
+  };
+  const agente = async (extra, ip) => {
+    const { getSettings } = await import('../src/lib/settings.js');
+    clave ||= (await ctx.api('POST', '/api/admin/decos/setup/rotate'), (await getSettings()).deco_enroll_token);
+    const texto = [`uid=agenteprueba${++serie}`, 'version=1.0.0', 'brand=dolphin', 'model=TVN 01', 'serial=H3X', ...extra].join('\n');
+    const res = await fetch(`${ctx.base}/api/deco/register`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${clave}`, 'X-Enroll-Token': clave, 'X-Forwarded-For': ip }, body: texto });
+    const salida = await res.text();
+    assert.equal(res.status, 200, salida);
+    const token = /token=(\S+)/.exec(salida)[1];
+    await hablar(token, texto, ip);
+    return { token, texto };
+  };
+
+  test('completa el TiviMate de esa casa, que no dice marca ni modelo', async () => {
+    const u = await cliente();
+    await entrar(u.username, 'clave12345', TIVI, '172.16.60.1');
+    const { token, texto } = await agente(['android=7.1.2', 'mac=aa:11:22:33:44:10'], '172.16.60.1');
+    await hablar(token, texto, '172.16.60.1');
+    const lista = await equipos(u);
+    assert.equal(lista.length, 1);
+    assert.deepEqual([lista[0].app, lista[0].brand, lista[0].model, lista[0].serial, lista[0].mac], ['TiviMate', 'dolphin', 'TVN 01', 'H3X', 'AA:11:22:33:44:10']);
+  });
+
+  test('con dos TV box en la casa no adivina cuál es: lo registra aparte', async () => {
+    const u = await cliente();
+    await entrar(u.username, 'clave12345', TIVI, '172.16.60.2');
+    await entrar(u.username, 'clave12345', 'IPTVSmartersPlayer', '172.16.60.2');
+    await ctx.db('devices').where({ user_id: u.id }).first().then(async (d) => {
+      const otro = { ...d, uid: 'ua:otro', type: 'tvbox' };
+      delete otro.id;
+      await ctx.db('devices').insert(otro);
+    });
+    const antes = (await equipos(u)).length;
+    await agente(['android=7.1.2', 'mac=aa:11:22:33:44:11'], '172.16.60.2');
+    const lista = await equipos(u);
+    assert.equal(lista.length, antes + 1);
+    assert.equal(lista.filter((d) => d.model === 'TVN 01').length, 1);
+  });
+
+  test('por la MAC encuentra el que ya tiene nuestra app, aunque cambie de IP', async () => {
+    const u = await cliente();
+    await ctx.api('GET', `/api/client/info?username=${u.username}&password=clave12345`, undefined, APP('app-x', 'AA:11:22:33:44:12', '172.16.60.3'));
+    await agente(['android=7.1.2', 'mac=aa:11:22:33:44:12'], '172.16.60.4');
+    const lista = await equipos(u);
+    assert.equal(lista.length, 1);
+    assert.equal(lista[0].serial, 'H3X');
+  });
+
+  test('reconoce mejor el tipo, la app y el fabricante', () => {
+    const d = (ua, h) => { const x = detectDevice(ua, h); return [x.type, x.brand, x.model, x.app]; };
+    assert.deepEqual(d('Mozilla/5.0 (Linux; Android 12; Allwinner GS-HA2X-KO01 Build/SP1A.211105.004) IPTV/10.0.4'), ['tvbox', 'Allwinner', 'GS-HA2X-KO01', 'IPTV']);
+    assert.deepEqual(d('Mozilla/5.0 (Linux; Android 14; Expressluck Apollo Premium2K TV Build/UKNV.261013.001) IPTV Pro/9.1.16'), ['tvbox', 'Expressluck', 'Apollo Premium2K TV', 'IPTV Pro']);
+    assert.deepEqual(d('Mozilla/5.0 (m3u-ip.tv 3.0.5) Samsung').slice(0, 2), ['smart_tv', 'Samsung']);
+    assert.equal(d('IPTVPlayer/1.0 (Android 7.1.2; Sinergy Digital TV)', { 'x-device-type': 'tablet', 'x-device-model': 'Sinergy Digital TV' })[0], 'tvbox');
+    assert.equal(d('IPTVPlayer/1.0 (Android 14; SM-X200)', { 'x-device-type': 'tablet', 'x-device-model': 'SM-X200' })[0], 'tablet');
+    assert.equal(d('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 TV Safari/537.36')[0], 'smart_tv');
+  });
+});

@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { db, whereSearch, insertId, BATCH_SIZE } from '../../db/index.js';
 import { CONTENT_SECTIONS, parseSections } from '../../lib/access.js';
-import { isReseller } from '../../lib/auth.js';
+import { adminOnly, isReseller } from '../../lib/auth.js';
 import { logAction } from '../../lib/log.js';
 import { serializeUser, serializeUsers } from '../../lib/serialize.js';
 import { getSettings } from '../../lib/settings.js';
+import { accesoDe, agregarDispositivo, enlaces } from '../../services/accesoEquipo.js';
 import { deleteAutoDevicesOf } from '../../services/devices.js';
 import { publicBaseUrl } from '../../services/network.js';
 import { ipsDeCliente, loQueVe } from '../../services/historialCliente.js';
@@ -344,13 +345,15 @@ router.get('/:id/m3u-url', async (req, res) => {
   const user = await loadUser(req, req.params.id);
   // Nunca "localhost" ni IPs privadas en los enlaces para clientes (salvo que no haya otra opción).
   const base = await publicBaseUrl(req);
-  const qs = `username=${encodeURIComponent(user.username)}&password=${encodeURIComponent(user.password)}`;
-  res.json({
-    m3u_url: `${base}/get.php?${qs}&type=m3u_plus&output=ts`,
-    m3u8_url: `${base}/get.php?${qs}&type=m3u_plus&output=m3u8`,
-    epg_url: `${base}/xmltv.php?${qs}`,
-    xtream: { server: base, username: user.username, password: user.password },
-  });
+  res.json(enlaces(base, user.username, user.password));
+});
+
+/** Agrega un dispositivo al cliente por código, por MAC o con su propia lista. Devuelve cómo se conecta. */
+router.post('/:id/devices', adminOnly, async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const device = await agregarDispositivo({ user, body: req.body || {}, admin: req.admin });
+  await logAction(req.admin, 'device.create', 'device', device.id, { user_id: user.id, connect_by: device.connect_by });
+  res.status(201).json(await accesoDe(device, await publicBaseUrl(req)));
 });
 
 /* ------------------------- Códigos de activación de la app ------------------------- */

@@ -914,6 +914,21 @@ const migrations = {
       await knex.schema.alterTable('external_clients', (t) => { t.dropColumns('ip', 'address'); });
     },
   },
+
+  '023_device_access': {
+    // Cómo se conecta cada dispositivo agregado a mano (código, MAC o lista propia) y su contraseña propia.
+    async up(knex) {
+      await knex.schema.alterTable('devices', (t) => {
+        t.string('connect_by', 16).nullable();
+        t.string('access_key', 64).nullable().unique();
+      });
+      await knex.schema.alterTable('activation_codes', (t) => { t.integer('device_id').unsigned().nullable().index(); });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('activation_codes', (t) => { t.dropColumn('device_id'); });
+      await knex.schema.alterTable('devices', (t) => { t.dropColumns('connect_by', 'access_key'); });
+    },
+  },
 };
 
 export const migrationSource = {

@@ -5,6 +5,20 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.14.0 · 2026-12-16
+
+- **Agregar un dispositivo eligiendo cómo se conecta**, desde la ficha del cliente o desde *Dispositivos*:
+  - **Código**: para la app PTOVISION. Cada equipo tiene el suyo, y al usarlo se llenan solos la marca, el modelo y la versión.
+  - **Lista M3U o usuario**: para TiviMate, Smarters y otras. Cada equipo recibe su propia lista y contraseña, así se sabe
+    cuál es aunque la app no lo diga, y borrarlo no afecta a los demás del cliente.
+  - **MAC**: se registra la MAC y PTOVISION entra sola. Solo funciona dentro de la red y con la app 1.3.0 o más nueva.
+- **La información de los TV box llega a Dispositivos.** La marca, el modelo, la serie y la MAC que informan el agente y la
+  búsqueda en los clientes ahora completan el dispositivo del cliente. Antes solo se veían en *Control remoto*. Si en la
+  casa hay varios y no se sabe cuál es, se registra aparte.
+- Se reconocen mejor los TV box que se hacían pasar por tabletas, y las apps IPTV, IPTV Pro y M3U IPTV.
+- **Comparar cuentas**: «Coinciden» se separa en **sin unir** y **ya unidas**, con un botón para unirlas todas de una vez.
+- Botón para **copiar el nombre del cliente** en la lista de clientes, en su ficha y al comparar.
+
 ## 1.13.0 · 2026-12-16
 
 - **Comparar las cuentas con WispHub.** En *Migración WispHub → Comparar cuentas* se ve de qué cliente es cada cuenta

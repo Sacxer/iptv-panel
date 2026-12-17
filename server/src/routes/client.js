@@ -7,6 +7,7 @@ import {
 import { config } from '../config.js';
 import { getSettings } from '../lib/settings.js';
 import { HttpError, bool, int, now } from '../lib/util.js';
+import { entrarPorMac } from '../services/accesoEquipo.js';
 import { recordDeviceSeen } from '../services/devices.js';
 import { agentFilePath, reportInstall, taskFor } from '../services/agentInstall.js';
 import { clientIp } from '../lib/access.js';
@@ -95,18 +96,23 @@ router.get('/app-update/download/:fileId', async (req, res) => {
 
 // Para que nadie pruebe códigos a lo bestia: unos pocos intentos fallidos por dirección.
 const limitadorCodigos = createAttemptLimiter({ max: 10, windowSeconds: 600 });
+// Por MAC la app pregunta sola mientras muestra la pantalla del código: caben varios equipos por casa.
+const limitadorMac = createAttemptLimiter({ max: 150, windowSeconds: 600 });
 
 /**
  * Canje del código de activación. La app trae la dirección del portal adentro, así que con los
  * seis dígitos recibe la cuenta y queda conectada: el instalador no teclea nada más.
+ * Con `by: "mac"` no hay código: entra si el operador registró la MAC de ese equipo.
  */
 router.post('/activate', async (req, res) => {
   const ip = clientIp(req);
-  limitadorCodigos.check(ip);
   const cuerpo = { ...(req.body || {}), ...req.query };
+  const porMac = cuerpo.by === 'mac';
+  const limitador = porMac ? limitadorMac : limitadorCodigos;
+  limitador.check(ip);
   let resultado;
   try {
-    resultado = await canjear(cuerpo.code ?? cuerpo.codigo, {
+    resultado = porMac ? await entrarPorMac(req.get('x-device-mac') || cuerpo.mac, ip) : await canjear(cuerpo.code ?? cuerpo.codigo, {
       ip,
       mac: normalizeMac(req.get('x-device-mac') || cuerpo.mac),
       deviceId: req.get('x-device-id') || cuerpo.device_id || '',
@@ -114,10 +120,10 @@ router.post('/activate', async (req, res) => {
     });
   } catch (err) {
     // Solo los códigos errados cuentan como intento; un código vencido o ya usado no es un ataque.
-    if (err.status === 400 || err.status === 404) limitadorCodigos.fail(ip);
+    if (err.status === 400 || err.status === 404) limitador.fail(ip);
     throw err;
   }
-  limitadorCodigos.reset(ip);
+  limitador.reset(ip);
   const { user } = resultado;
   const settings = await getSettings();
   await recordDeviceSeen(req, user, 'app');

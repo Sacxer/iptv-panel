@@ -10,6 +10,8 @@ const SMART_TV = [
   [/Web0S|webOS|NetCast|LG Browser|LGE/i, 'LG'],
   [/VIDAA|Hisense/i, 'Hisense'],
   [/BRAVIA/i, 'Sony'],
+  [/m3u-ip\.tv.*Samsung/i, 'Samsung'],
+  [/m3u-ip\.tv.*\bLG\b/i, 'LG'],
   [/Roku/i, 'Roku'],
   [/AppleTV|tvOS/i, 'Apple'],
   [/Philips|NETTV/i, 'Philips'],
@@ -28,6 +30,9 @@ const TVBOX = [
   [/Android ?TV|AndroidTV|Leanback|\bATV\b|\bbox\b/i, null, null],
 ];
 
+/** «Sinergy Digital TV», «Apollo Premium2K TV»: Android con TV en el modelo. */
+const MODELO_TV = /\bTV\b/i;
+
 const STB = /MAG\d{3}|stbapp|Enigma2|Dreambox|Vu\+|Kodi.*LibreELEC/i;
 
 const PHONE_MODEL = /\b(SM-[AGNSMJFE]\d{2,4}\w*|Redmi[\w ]*|POCO[\w ]*|moto[\w ]*|Pixel[\w ]*|HUAWEI[\w-]*|Nokia[\w ]*|OnePlus\w*|OPPO[\w ]*|vivo[\w ]*|Infinix[\w ]*|TECNO[\w ]*|itel[\w ]*|LM-\w+|CPH\d{4}|RMX\d{4}|M2\d{3}\w+|\d{7,8}[A-Z]{1,3}|iPhone)\b/i;
@@ -40,6 +45,9 @@ const APPS = [
   [/OTT ?Navigator/i, 'OTT Navigator'],
   [/Perfect ?Player/i, 'Perfect Player'],
   [/GSE ?SMART/i, 'GSE Smart IPTV'],
+  [/m3u-ip\.tv/i, 'M3U IPTV'],
+  [/\) IPTV Pro\//, 'IPTV Pro'],
+  [/\) IPTV\//, 'IPTV'],
   [/Kodi/i, 'Kodi'],
   [/MAG\d{3}|stbapp/i, 'Portal MAG'],
   [/VLC|LibVLC/i, 'VLC'],
@@ -111,10 +119,22 @@ export function detectDevice(userAgent, headers = {}) {
   };
 
   if (!result.app) result.app = (APPS.find(([re]) => re.test(ua)) || [null, ''])[1];
-  if (!result.model && /Android/i.test(ua)) result.model = androidModel(ua);
+  if (!result.model && /Android/i.test(ua)) {
+    result.model = androidModel(ua);
+    // La app «IPTV» escribe el fabricante delante del modelo: «Allwinner GS-HA2X-KO01».
+    const m = /\) IPTV(?: Pro)?\//.test(ua) && /^(\S+) (.+)$/.exec(result.model);
+    if (m) {
+      result.brand ||= m[1];
+      result.model = m[2];
+    }
+  }
 
   if (DEVICE_TYPES.includes(declaredType)) {
     result.type = declaredType;
+    // Muchos TV box baratos no avisan a Android que son un televisor y la app se declara «tablet».
+    if (['tablet', 'mobile'].includes(declaredType) && (MODELO_TV.test(result.model) || TVBOX.some(([re]) => re.test(result.model)))) {
+      result.type = 'tvbox';
+    }
     return result;
   }
 
@@ -138,7 +158,9 @@ export function detectDevice(userAgent, headers = {}) {
       return result;
     }
   }
-  if (/iPad/i.test(ua) || TABLET_MODEL.test(result.model)) {
+  if (MODELO_TV.test(result.model)) {
+    result.type = 'tvbox';
+  } else if (/iPad/i.test(ua) || TABLET_MODEL.test(result.model)) {
     result.type = 'tablet';
     if (/iPad/i.test(ua)) result.brand ||= 'Apple';
   } else if (/iPhone/i.test(ua) || PHONE_MODEL.test(result.model) || /Android.*Mobile/i.test(ua)) {

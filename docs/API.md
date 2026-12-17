@@ -815,6 +815,14 @@ Endpoints (escritura solo admin; los revendedores ven los dispositivos de sus cl
 - `GET /devices/stats` → `{"total","online","inactive","company_tvbox","in_stock","unassigned","open_alerts","by_type":{"tvbox":0,…},"last_check_at","settings":{…}}`
 - `POST /devices` (registro manual; por defecto `type: tvbox`, `ownership: company`) — campos: `name, type, brand, model, os, mac, serial, device_id, ownership, inventory_status, user_id, notes`
 - `GET /devices/{id}` · `PUT /devices/{id}` (mismos campos; cambiar `type` lo bloquea frente a la detección) · `DELETE /devices/{id}`
+- `POST /users/{id}/devices` (admin) `{"connect_by":"code|m3u|mac","name?","notes?","mac?","hours?"}` → 201 Acceso. `mac` es obligatoria con
+  `connect_by: "mac"` (409 si ya la tiene otro cliente)
+- `GET /devices/{id}/access` → Acceso `{"device_id","connect_by","connected","code":{"code","expires_at"}|null,"mac","m3u_url","m3u8_url","epg_url","xtream"}`
+  (solo los campos de su forma de conectarse). Con `m3u` el equipo tiene su propia contraseña: todo lo que entre con ella se anota en ese
+  dispositivo, y al borrarlo o retirarlo deja de servir
+- `POST /devices/{id}/code` (admin) → otro código para ese dispositivo
+- `POST /api/client/activate` `{"by":"mac"}` con `X-Device-Mac` (sin credenciales): devuelve la cuenta si esa MAC se agregó con
+  `connect_by: "mac"` y la petición llega desde una red privada; 404 si no está registrada, 403 desde internet
 - `POST /devices/{id}/assign` `{"user_id": 5 | null}` (asignar cierra alertas `new_tvbox` y `foreign_user`)
 - `POST /devices/check` → ejecuta ya la revisión de inactividad: `{"checked_at","inactive_found","alerts_created"}`
 - `GET /devices/ids?{mismos filtros del listado}` → `{"ids":[…],"total","truncated"}` (para "seleccionar todos los que coinciden", máx. 50 000)
