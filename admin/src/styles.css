@@ -624,6 +624,15 @@ input[type='datetime-local'].input { color-scheme: inherit; }
 .check-label { font-weight: 500; }
 .check-desc { font-size: 12px; color: var(--text-muted); }
 
+/* TV box encontrados por la red, con las opciones de cada uno debajo */
+.deco-found { display: flex; flex-direction: column; gap: 6px; }
+.deco-found-item { border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.deco-found-item.is-checked { border-color: var(--primary); }
+.deco-found-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; }
+.deco-found-head .check-row { min-width: 240px; }
+.deco-found-options { padding: 14px 12px; border-top: 1px solid var(--border); }
+.deco-unreachable { max-height: 220px; overflow-y: auto; margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+
 .switch-row { display: inline-flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .switch-row.is-disabled { opacity: 0.6; cursor: not-allowed; }
 .switch { position: relative; display: inline-flex; flex-shrink: 0; }

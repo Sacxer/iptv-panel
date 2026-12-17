@@ -886,10 +886,14 @@ Endpoints:
   → Archivo `{"id","name","kind":"apk|file","package_name","version_name","version_code","size","md5","sha256","created_by","created_at","missing"}`
 - `POST /decos/commands` `{"agent_ids":[1,2],"type","params?":{…},"expires_hours?": 1-720 (72)}` → `{"batch","created","blocked","commands":[Orden]}`
 - `POST /decos/{id}/prepare` `{"install_app?": true,"remove?":["paquete"],"user_id?","expires_hours?"}` → `{"commands":[Orden]}`
-  Deja en fila, en este orden: `install_app`, `only_ours`, `send_account` y `refresh` (solo lo que se pida).
+  Deja en fila, en este orden: `install_app`, `send_account`, `only_ours` y `refresh` (solo lo que se pida).
 - Órdenes de PTOVISION: `install_app` (sin `params`; la última versión publicada, según la arquitectura del equipo),
-  `only_ours` `{"packages":[…]}` (quita otras apps; no hace nada si la nuestra no está) y `send_account` `{"user_id"}`
+  `only_ours` `{"packages":[…]}` (quita otras apps; no hace nada si la nuestra no está o no tiene una cuenta) y `send_account` `{"user_id"}`
   (un solo equipo; manda un código de activación de un solo uso, nunca la contraseña; cancelar la orden lo anula).
+- `POST /decos/adb/search` → 202 · `GET /decos/adb/search` → la última búsqueda o `null`. Prueba los puertos 5555 y 15555 en la
+  última dirección de cada cliente visto en 3 días (solo redes privadas y CGNAT) y no instala nada:
+  `{"id","started_at","finished_at","error","ports","total","checked","found","skipped","devices":[{…,"users":[…],"user"}],"unreachable":[{"ip","users"}]}`
+- `POST /decos/adb/install`: en `prepare`, `"accounts": {"dirección": id_cliente}` pone a cada equipo la cuenta de su cliente.
 - `optimize` (sin `params`): libera memoria y procesador; no quita apps.
 - `GET /decos/packages` → `[{"id":"tvn01|p281","label","size","updated_at"}]` · `POST /decos/packages/{id}` (el .zip, cuerpo binario, sin
   `agente.conf`) · `GET /decos/packages/{id}/download` → el .zip con el `agente.conf` de este portal adentro

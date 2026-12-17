@@ -165,14 +165,62 @@ describe('instalar el agente por la red', () => {
     assert.ok(setup.enroll_token, 'la clave de registro va en agente.conf');
   });
 
-  test('puede cerrar la depuración al terminar', async () => {
-    fs.writeFileSync(adbLog, '');
-    const job = await ctx.api('POST', '/api/admin/decos/adb/install', { ips: ['10.9.9.1'], close_adb: true });
-    await esperar(async () => {
-      const j = (await ctx.api('GET', `/api/admin/decos/adb/install/${job.data.id}`)).data;
-      return j.finished_at ? j : null;
+  test('puede cerrar la depuración al terminar, pero solo si el agente ya habló con el panel', async () => {
+    fs.writeFileSync(`${adbLog}.id`, '1');
+    const cerrar = async (ip) => {
+      fs.writeFileSync(adbLog, '');
+      const job = await ctx.api('POST', '/api/admin/decos/adb/install', { ips: [ip], close_adb: true });
+      const fin = await esperar(async () => {
+        const j = (await ctx.api('GET', `/api/admin/decos/adb/install/${job.data.id}`)).data;
+        return j.finished_at ? j : null;
+      });
+      return { pasos: fs.readFileSync(adbLog, 'utf8'), log: fin.devices[0].log };
+    };
+    assert.match((await cerrar('10.9.9.6')).pasos, /persist\.service\.adb\.enable 0/);
+    const sinReporte = await cerrar('10.9.9.1');
+    assert.doesNotMatch(sinReporte.pasos, /persist\.service\.adb\.enable/, 'cerrarla sería quedarse afuera');
+    assert.match(sinReporte.log, /quedó abierta/);
+    fs.rmSync(`${adbLog}.id`, { force: true });
+  });
+
+  test('busca en todos los clientes: dice de quién es cada TV box y no instala nada', async () => {
+    const t = Math.floor(Date.now() / 1000);
+    const cliente = async (username) => (await ctx.api('POST', '/api/admin/users', { username, password: 'clave12345' })).data.id;
+    const [a, b, c] = [await cliente('zz-casa-a'), await cliente('zz-casa-b'), await cliente('zz-casa-c')];
+    const equipo = (uid, user_id, last_ip, hace) => ctx.db('devices').insert({
+      uid, type: 'tvbox', user_id, last_ip, last_seen_at: t - hace, created_at: t, updated_at: t,
     });
-    assert.match(fs.readFileSync(adbLog, 'utf8'), /persist\.service\.adb\.enable 0/);
+    await equipo('zz1', a, '::ffff:127.0.0.1', 60); // el que tiene la depuración abierta (puerto 5555)
+    await equipo('zz2', b, '127.0.0.9', 60); // no deja entrar
+    await equipo('zz3', c, '8.8.8.8', 60); // fuera de la red del operador
+    await equipo('zz4', c, '127.0.0.8', 10 * 86400); // hace muchos días
+    const buscar = async () => {
+      const r = await ctx.api('POST', '/api/admin/decos/adb/search');
+      assert.equal(r.status, 202, JSON.stringify(r.data));
+      return esperar(async () => {
+        const j = (await ctx.api('GET', '/api/admin/decos/adb/search')).data;
+        return j.finished_at ? j : null;
+      });
+    };
+    assert.equal((await ctx.api('GET', '/api/admin/decos/adb/search')).data, null);
+    fs.writeFileSync(adbLog, '');
+    let j = await buscar();
+    assert.equal(j.error, null);
+    assert.deepEqual([j.total, j.checked, j.found, j.skipped], [2, 2, 1, 1]);
+    assert.deepEqual(j.devices.map((d) => [d.ip, d.kind.id, d.users.map((u) => u.username), d.user?.username]), [['127.0.0.1', 'tvn01', ['zz-casa-a'], 'zz-casa-a']]);
+    assert.deepEqual(j.unreachable.map((x) => [x.ip, x.users[0].username]), [['127.0.0.9', 'zz-casa-b']]);
+    const pasos = fs.readFileSync(adbLog, 'utf8');
+    assert.doesNotMatch(pasos, /push|install|uninstall|reboot|setprop|am start/);
+    assert.match(pasos, /disconnect 127\.0\.0\.1:5555/, 'no deja la conexión abierta');
+
+    // Dos clientes en la misma dirección: se muestran los dos y no se adivina la cuenta.
+    await equipo('zz5', b, '127.0.0.1', 30);
+    j = await buscar();
+    assert.deepEqual(j.devices[0].users.map((u) => u.username), ['zz-casa-b', 'zz-casa-a']);
+    assert.equal(j.devices[0].user, null);
+
+    const { redPropia } = await import('../src/services/decoAdb.js');
+    assert.deepEqual(['172.16.142.152', '100.64.1.1', '10.0.0.1', '172.32.0.1', '190.40.1.2', 'x'].map(redPropia), [true, true, true, false, false, false]);
   });
 
   test('avisa cuando el equipo no conecta o la instalación falla', async () => {
@@ -214,8 +262,19 @@ describe('instalar el agente por la red', () => {
     const bien = await instalar('10.9.9.6');
     assert.equal(bien.status, 'done', bien.error || '');
     assert.equal(bien.agent_id, id);
-    assert.deepEqual(bien.queued, ['Dejar solo PTOVISION (quitar 1)', 'Poner la cuenta de zz-remoto', 'Actualizar datos del equipo']);
+    assert.deepEqual(bien.queued, ['Poner la cuenta de zz-remoto', 'Dejar solo PTOVISION (quitar 1)', 'Actualizar datos del equipo']);
     assert.equal((await ctx.api('GET', `/api/admin/decos/${id}`)).data.pending_commands, 3);
+
+    // Con varios equipos, cada uno lleva la cuenta de su cliente.
+    const varios = await ctx.api('POST', '/api/admin/decos/adb/install', {
+      ips: ['10.9.9.6', '10.9.9.3'], prepare: { install_app: false, remove: ['com.niklabs.pp'], accounts: { '10.9.9.6': user.id } },
+    });
+    assert.equal(varios.status, 202, JSON.stringify(varios.data));
+    const fin = await esperar(async () => {
+      const j = (await ctx.api('GET', `/api/admin/decos/adb/install/${varios.data.id}`)).data;
+      return j.finished_at ? j : null;
+    });
+    assert.deepEqual(fin.devices.map((d) => [d.status, d.queued?.[0]]), [['done', 'Poner la cuenta de zz-remoto'], ['failed', undefined]]);
 
     // Si el equipo no alcanza el panel, se dice: el agente quedó, pero nada se puso en fila.
     const sinPanel = await instalar('10.9.9.1');

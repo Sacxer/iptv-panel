@@ -230,7 +230,7 @@ export function DecosTab({ refreshKey }: { refreshKey: number }) {
           <FolderUp size={16} /> Archivos para enviar
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => setAdbOpen(true)}>
-          <Radar size={16} /> Instalar por red
+          <Radar size={16} /> Buscar TV box
         </button>
         <button type="button" className="btn btn-primary" onClick={() => setSetupOpen(true)}>
           <Plug size={16} /> Conectar TV box

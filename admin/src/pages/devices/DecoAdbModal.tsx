@@ -1,11 +1,15 @@
-// Instalar el agente en los TV box por la red, desde el servidor: sin llevar un PC hasta el equipo.
+// Buscar TV box por la red (en todos los clientes o en una dirección) e instalarles el agente desde el
+// servidor: sin llevar un PC hasta el equipo.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Download, Radar, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, Radar, SlidersHorizontal, XCircle } from 'lucide-react';
 import { api, errorMessage } from '../../api';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
-import { Badge, FormField, Spinner } from '../../components/ui';
-import type { DecoAdbDevice, DecoAdbJob, DecoAdbStatus, DecoRemovableApp } from '../../types';
+import { Badge, ChipGroup, FormField, Spinner } from '../../components/ui';
+import type {
+  DecoAdbClient, DecoAdbDevice, DecoAdbJob, DecoAdbSearch, DecoAdbStatus, DecoRemovableApp,
+} from '../../types';
+import { formatDateTime, formatNumber } from '../../utils/format';
 import {
   DecoPrepareFields, PREPARE_INICIAL, comoPeticion, hayQueHacer, marcadasDeFabrica, type DecoPrepareValue,
 } from './DecoPrepare';
@@ -15,21 +19,29 @@ const SEGUIMIENTO_MS = 2000;
 const nombreDe = (d: DecoAdbDevice) =>
   d.kind?.label || [d.brand, d.model].filter(Boolean).join(' ') || 'Equipo sin identificar';
 
+const clientes = (users: DecoAdbClient[]) =>
+  users.map((u) => (u.full_name ? `${u.username} (${u.full_name})` : u.username)).join(' · ');
+
+type Donde = 'clientes' | 'rango';
+
 export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [estado, setEstado] = useState<DecoAdbStatus | null>(null);
   const [rango, setRango] = useState('');
+  const [donde, setDonde] = useState<Donde>('clientes');
   const [buscando, setBuscando] = useState(false);
-  const [equipos, setEquipos] = useState<DecoAdbDevice[] | null>(null);
+  const [busqueda, setBusqueda] = useState<DecoAdbSearch | null>(null);
+  const [delRango, setDelRango] = useState<DecoAdbDevice[] | null>(null);
   const [elegidos, setElegidos] = useState<string[]>([]);
-  const [cerrarAdb, setCerrarAdb] = useState(false);
+  const [cadaCuenta, setCadaCuenta] = useState(true);
+  const [cerrarAdb, setCerrarAdb] = useState(true);
   const [preparar, setPreparar] = useState<DecoPrepareValue>(PREPARE_INICIAL);
   const [trabajo, setTrabajo] = useState<DecoAdbJob | null>(null);
   const [detalle, setDetalle] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setEquipos(null);
+    setDelRango(null);
     setElegidos([]);
     setTrabajo(null);
     setDetalle(null);
@@ -39,7 +51,26 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
         setRango((r) => r || s.suggested_range);
       })
       .catch((e) => toast.error(errorMessage(e)));
+    api.decos.adbSearch().then(setBusqueda).catch((e) => toast.error(errorMessage(e)));
   }, [open, toast]);
+
+  // La búsqueda en los clientes corre en el servidor: aquí se sigue su avance.
+  const enCurso = Boolean(busqueda && !busqueda.finished_at);
+  useEffect(() => {
+    if (!open || !enCurso) return undefined;
+    const t = window.setTimeout(() => {
+      api.decos.adbSearch().then(setBusqueda).catch((e) => toast.error(errorMessage(e)));
+    }, SEGUIMIENTO_MS);
+    return () => window.clearTimeout(t);
+  }, [open, enCurso, busqueda, toast]);
+
+  // Primero los que dejan entrar; el orden no baila mientras avanza la búsqueda.
+  const equipos = useMemo(() => {
+    const lista = donde === 'clientes' ? busqueda?.devices ?? null : delRango;
+    return lista && [...lista].sort((a, b) => Number(b.authorized) - Number(a.authorized)
+      || a.ip.localeCompare(b.ip, undefined, { numeric: true }));
+  }, [donde, busqueda, delRango]);
+  const dejanEntrar = equipos?.filter((d) => d.authorized).length ?? 0;
 
   // Sigue el avance mientras el trabajo no haya terminado.
   const idTrabajo = trabajo?.id;
@@ -67,17 +98,45 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
     return [...porPaquete.values()].sort((a, b) => Number(b.iptv) - Number(a.iptv) || a.package.localeCompare(b.package));
   }, [equipos, elegidos]);
   // Al cambiar los equipos elegidos cambian las apps: se vuelven a marcar las de IPTV conocidas.
+  const clave = apps.map((a) => a.package).join(' ');
+  const unico = elegidos.length === 1 ? elegidos[0] : null;
+  const suCliente = unico ? equipos?.find((d) => d.ip === unico)?.user ?? null : null;
+  const suClienteId = suCliente?.id;
   useEffect(() => {
-    setPreparar((v) => ({ ...v, remove: marcadasDeFabrica(apps), user: elegidos.length === 1 ? v.user : null }));
-  }, [apps, elegidos.length]);
+    setPreparar((v) => ({ ...v, remove: marcadasDeFabrica(apps), user: suCliente }));
+    // La lista se rehace mientras avanza la búsqueda: solo cuenta si cambió de verdad.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, unico, suClienteId]);
+
+  // Con varios elegidos, la cuenta de cada uno es la del cliente identificado en su dirección.
+  const cuentas = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const d of equipos ?? []) if (d.user && elegidos.includes(d.ip)) out[d.ip] = d.user.id;
+    return out;
+  }, [equipos, elegidos]);
+  const conCuenta = Object.keys(cuentas).length;
+
+  const cambiarDonde = (v: Donde) => {
+    setDonde(v);
+    setElegidos([]);
+  };
+
+  const buscarClientes = async () => {
+    setElegidos([]);
+    try {
+      setBusqueda(await api.decos.adbSearchStart());
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
 
   const buscar = async () => {
     setBuscando(true);
-    setEquipos(null);
+    setDelRango(null);
+    setElegidos([]);
     try {
       const r = await api.decos.adbScan(rango.trim());
-      setEquipos(r.devices);
-      setElegidos(r.devices.filter((d) => d.authorized && !d.has_agent).map((d) => d.ip));
+      setDelRango(r.devices);
       if (!r.devices.length) toast.info(`Ningún TV box con la depuración abierta en ${r.scanned} direcciones`);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -87,9 +146,14 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
   };
 
   const instalar = async () => {
+    const porCliente = elegidos.length > 1 && cadaCuenta && conCuenta > 0;
     try {
       setTrabajo(await api.decos.adbInstall({
-        ips: elegidos, close_adb: cerrarAdb, prepare: hayQueHacer(preparar) ? comoPeticion(preparar) : null,
+        ips: elegidos,
+        close_adb: cerrarAdb,
+        prepare: hayQueHacer(preparar) || porCliente
+          ? { ...comoPeticion(preparar), ...(porCliente ? { accounts: cuentas } : {}) }
+          : null,
       }));
     } catch (e) {
       toast.error(errorMessage(e));
@@ -106,14 +170,15 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
       </button>
       {!trabajo && (
         <button type="button" className="btn btn-primary" onClick={() => void instalar()} disabled={!elegidos.length}>
-          <Download size={16} /> Instalar en {elegidos.length} {elegidos.length === 1 ? 'equipo' : 'equipos'}
+          <Download size={16} />{' '}
+          {elegidos.length === 0 ? 'Instalar' : `Instalar en ${elegidos.length} ${elegidos.length === 1 ? 'equipo' : 'equipos'}`}
         </button>
       )}
     </>
   );
 
   return (
-    <Modal open={open} title="Instalar el agente por la red" onClose={onClose} size="lg" footer={pie}>
+    <Modal open={open} title="Buscar TV box por la red" onClose={onClose} size="lg" footer={pie}>
       <div className="stack">
         {estado && !estado.available && (
           <p className="text-red">
@@ -124,97 +189,201 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
 
         {!trabajo && (
           <>
-            <p className="muted">
-              El servidor se conecta a los TV box por su depuración ADB, les copia el agente y los reinicia: no hay que
-              llevar un PC hasta el equipo. Hace falta que el TV box tenga root y la depuración por red encendida.
-              Para un equipo en casa del cliente, reenvía en su router un puerto hacia el 5555 del TV box y escribe
-              aquí esa dirección con el puerto; deja marcado «cerrar la depuración al terminar» y quita el reenvío
-              después.
-            </p>
+            <ChipGroup<Donde>
+              value={donde}
+              onChange={cambiarDonde}
+              options={[
+                { value: 'clientes', label: 'Todos los clientes' },
+                { value: 'rango', label: 'Una dirección o red' },
+              ]}
+            />
 
-            <div className="grid-2 align-start">
-              <FormField
-                label="Dónde buscar"
-                hint="Una IP, un tramo (192.168.30.10-60) o una red (192.168.30.0/24). Si el router del cliente reenvía la depuración a otro puerto, escríbelo: 190.40.1.2:15555. Máximo 1024 direcciones."
-              >
-                <input
-                  className="input mono"
-                  value={rango}
-                  onChange={(e) => setRango(e.target.value)}
-                  placeholder="192.168.30.0/24"
-                  disabled={buscando}
-                />
-              </FormField>
-              <div>
-                <div className="field-label">&nbsp;</div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => void buscar()}
-                  disabled={buscando || !rango.trim() || !estado?.available}
+            {donde === 'clientes' ? (
+              <>
+                <p className="muted">
+                  Prueba la casa de cada cliente que se conectó en los últimos 3 días y muestra los TV box a los que se
+                  puede entrar. Solo mira: no instala ni cambia nada. Para que uno aparezca, en la ONU del cliente debe
+                  estar reenviado el puerto 15555 (TCP) al 5555 de su TV box.
+                </p>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => void buscarClientes()}
+                    disabled={enCurso || !estado?.available}
+                  >
+                    {enCurso ? <Spinner size={14} /> : <Radar size={16} />}{' '}
+                    {busqueda ? 'Buscar otra vez' : 'Buscar en todos los clientes'}
+                  </button>
+                </div>
+                {busqueda && (
+                  <p className="muted text-sm" role="status">
+                    {enCurso
+                      ? busqueda.checked < busqueda.total
+                        ? `Probando ${formatNumber(busqueda.checked)} de ${formatNumber(busqueda.total)} direcciones…`
+                        : `Identificando equipos: ${busqueda.devices.length} de ${busqueda.found}…`
+                      : `${formatDateTime(busqueda.finished_at)}: se puede entrar a ${dejanEntrar} TV box, de ${formatNumber(busqueda.total)} direcciones probadas.`}
+                    {busqueda.skipped > 0 && ` De fuera de tu red, sin probar: ${busqueda.skipped}.`}
+                  </p>
+                )}
+                {busqueda?.error && <p className="text-red">{busqueda.error}</p>}
+              </>
+            ) : (
+              <div className="grid-2 align-start">
+                <FormField
+                  label="Dónde buscar"
+                  hint="Una IP, un tramo (192.168.30.10-60) o una red (192.168.30.0/24). Si el router reenvía otro puerto, escríbelo: 172.16.1.2:15555. Máximo 1024 direcciones."
                 >
-                  {buscando ? <Spinner size={14} /> : <Radar size={16} />} Buscar equipos
-                </button>
+                  <input
+                    className="input mono"
+                    value={rango}
+                    onChange={(e) => setRango(e.target.value)}
+                    placeholder="192.168.30.0/24"
+                    disabled={buscando}
+                  />
+                </FormField>
+                <div>
+                  <div className="field-label">&nbsp;</div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => void buscar()}
+                    disabled={buscando || !rango.trim() || !estado?.available}
+                  >
+                    {buscando ? <Spinner size={14} /> : <Radar size={16} />} Buscar equipos
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {equipos && equipos.length > 0 && (
               <>
                 <div className="field-label">
-                  {equipos.length === 1 ? '1 equipo encontrado' : `${equipos.length} equipos encontrados`}
+                  {equipos.length === 1 ? '1 equipo encontrado' : `${equipos.length} equipos encontrados`}. Toca «Opciones» para elegir
+                  qué hacer en uno, o marca varios.
                 </div>
-                <div className="checklist-items">
+                <div className="deco-found">
                   {equipos.map((d) => (
-                    <label key={d.ip} className={`check-row checklist-item ${elegidos.includes(d.ip) ? 'is-checked' : ''}`}>
-                      <input
-                        className="checkbox"
-                        type="checkbox"
-                        checked={elegidos.includes(d.ip)}
-                        disabled={!d.authorized}
-                        onChange={() => setElegidos((prev) => (
-                          prev.includes(d.ip) ? prev.filter((x) => x !== d.ip) : [...prev, d.ip]
+                    <div key={d.ip} className={`deco-found-item ${elegidos.includes(d.ip) ? 'is-checked' : ''}`}>
+                      <div className="deco-found-head">
+                        <label className="check-row grow">
+                          <input
+                            className="checkbox"
+                            type="checkbox"
+                            checked={elegidos.includes(d.ip)}
+                            disabled={!d.authorized}
+                            onChange={() => setElegidos((prev) => (
+                              prev.includes(d.ip) ? prev.filter((x) => x !== d.ip) : [...prev, d.ip]
+                            ))}
+                          />
+                          <span className="check-text grow">
+                            <span className="check-label">
+                              {nombreDe(d)}
+                              {d.android ? ` · Android ${d.android}` : ''} · <span className="mono">{d.ip}</span>
+                            </span>
+                            {d.users && <span className="muted text-sm">{clientes(d.users)}</span>}
+                            {!d.authorized && (
+                              <span className="muted text-xs">{d.detail || 'El equipo no aceptó la conexión'}</span>
+                            )}
+                            {d.has_agent && (
+                              <span className="muted text-xs">
+                                Ya tiene el agente: manéjalo desde la lista de Control remoto. Si lo eliges aquí, se vuelve a instalar.
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                        {d.has_app && <Badge tone="blue">Con PTOVISION</Badge>}
+                        {d.has_agent && <Badge tone="green">Con agente</Badge>}
+                        {(d.removable ?? []).filter((x) => x.iptv).map((x) => (
+                          <Badge key={x.package} tone="amber">{x.name ?? x.package}</Badge>
                         ))}
-                      />
-                      <span className="check-text grow">
-                        <span className="check-label">
-                          <span className="mono">{d.ip}</span> · {nombreDe(d)}
-                          {d.android ? ` · Android ${d.android}` : ''}
-                        </span>
-                        {!d.authorized && (
-                          <span className="muted text-xs">{d.detail || 'El equipo no aceptó la conexión'}</span>
+                        {d.authorized && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            aria-expanded={unico === d.ip}
+                            onClick={() => setElegidos(unico === d.ip ? [] : [d.ip])}
+                          >
+                            <SlidersHorizontal size={14} /> Opciones
+                          </button>
                         )}
-                        {d.has_agent && <span className="muted text-xs">Ya tiene el agente: se vuelve a instalar.</span>}
-                      </span>
-                      {d.has_app && <Badge tone="blue">Con PTOVISION</Badge>}
-                      {d.has_agent && <Badge tone="green">Con agente</Badge>}
-                    </label>
+                      </div>
+                      {unico === d.ip && (
+                        <div className="deco-found-options">
+                          <DecoPrepareFields apps={apps} value={preparar} onChange={setPreparar} />
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
 
-                {elegidos.length > 0 && (
-                  <DecoPrepareFields
-                    apps={apps}
-                    value={preparar}
-                    onChange={setPreparar}
-                    sinCuenta={elegidos.length > 1 ? 'La cuenta se manda a un equipo a la vez: elige uno solo, o ponla después desde su ficha.' : undefined}
-                  />
+                {elegidos.length > 1 && (
+                  <>
+                    <DecoPrepareFields
+                      apps={apps}
+                      value={preparar}
+                      onChange={setPreparar}
+                      sinCuenta={conCuenta > 0
+                        ? 'Con varios equipos, cada uno recibe la cuenta de su propio cliente.'
+                        : 'No se identificó el cliente de estos equipos: elige uno solo para ponerle la cuenta.'}
+                    />
+                    {conCuenta > 0 && (
+                      <label className="check-row">
+                        <input
+                          className="checkbox"
+                          type="checkbox"
+                          checked={cadaCuenta}
+                          onChange={(e) => setCadaCuenta(e.target.checked)}
+                        />
+                        <span className="check-text">
+                          <span className="check-label">
+                            Poner a cada equipo la cuenta de su cliente ({conCuenta} de {elegidos.length} identificados)
+                          </span>
+                          <span className="muted text-xs">
+                            {equipos.filter((d) => d.user && elegidos.includes(d.ip)).map((d) => `${d.user?.username} → ${d.ip}`).join(' · ')}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                  </>
                 )}
 
-                <label className="check-row">
-                  <input
-                    className="checkbox"
-                    type="checkbox"
-                    checked={cerrarAdb}
-                    onChange={(e) => setCerrarAdb(e.target.checked)}
-                  />
-                  <span className="check-text">
-                    <span className="check-label">Cerrar la depuración ADB al terminar</span>
-                    <span className="muted text-xs">
-                      Recomendado: con el agente puesto ya no hace falta dejarla abierta en la red.
+                {elegidos.length > 0 && (
+                  <label className="check-row">
+                    <input
+                      className="checkbox"
+                      type="checkbox"
+                      checked={cerrarAdb}
+                      onChange={(e) => setCerrarAdb(e.target.checked)}
+                    />
+                    <span className="check-text">
+                      <span className="check-label">Cerrar la depuración ADB al terminar</span>
+                      <span className="muted text-xs">
+                        Recomendado: nadie más podrá entrar al TV box por ese puerto. Solo se cierra si el agente ya
+                        habló con el panel.
+                      </span>
                     </span>
-                  </span>
-                </label>
+                  </label>
+                )}
               </>
+            )}
+
+            {donde === 'clientes' && busqueda && !enCurso && busqueda.unreachable.length > 0 && (
+              <details className="bulk-details">
+                <summary>
+                  {busqueda.unreachable.length === 1 ? '1 dirección no deja entrar' : `${formatNumber(busqueda.unreachable.length)} direcciones no dejan entrar`}
+                </summary>
+                <p className="muted text-sm">
+                  Falta reenviar el puerto en la ONU, el TV box está apagado o no tiene la depuración abierta.
+                </p>
+                <ul className="deco-unreachable">
+                  {busqueda.unreachable.map((x) => (
+                    <li key={x.ip}>
+                      <span className="mono">{x.ip}</span> · {clientes(x.users)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </>
         )}

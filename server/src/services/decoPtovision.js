@@ -1,6 +1,6 @@
 // Dejar un TV box listo para el cliente desde el panel: instalar nuestra app, quitar las otras apps de
 // IPTV y ponerle la cuenta. Son tres órdenes del agente que se pueden mandar sueltas o encadenadas
-// («Preparar equipo»), en ese orden: primero la nuestra, y solo si quedó instalada se quitan las demás.
+// («Preparar equipo»), en ese orden: la nuestra, la cuenta y, solo si quedó con cuenta, se quitan las demás.
 import { db } from '../db/index.js';
 import { userStatus } from '../lib/access.js';
 import { HttpError, int } from '../lib/util.js';
@@ -29,6 +29,7 @@ const CONOCIDAS = {
   [OWN_PACKAGE]: 'PTOVISION',
   'app.smarttube.fdroid': 'SmartTube (YouTube)',
   'io.gh.reisxd.tizentube.cobalt': 'TizenTube (YouTube)',
+  'com.netflix.mediaclient': 'Netflix',
   'com.tvlauncher': 'Menú de inicio',
 };
 /** Sin estas el equipo queda sin nuestra app o sin menú de inicio. */
@@ -162,7 +163,8 @@ export function installAppScript(files, versionName) {
 }
 
 /**
- * Quita otras apps. Nunca antes de comprobar que la nuestra está puesta: el cliente no puede quedar sin TV.
+ * Quita otras apps. Nunca antes de comprobar que la nuestra está puesta y con una cuenta: el cliente no
+ * puede quedar sin TV.
  * Si una viene con el sistema y no se deja desinstalar, se desactiva. En los decos preparados con el
  * paquete del técnico además se cambia lo que se abre al encender, porque abrían Perfect Player y lo
  * reinstalaban al restablecer de fábrica.
@@ -172,6 +174,9 @@ export function onlyOursScript(packages) {
   return [
     `p=${OWN_PACKAGE}`,
     'pm path "$p" >/dev/null 2>&1 || { echo "PTOVISION no está instalada: no se quitó nada"; exit 3; }',
+    // Las cuentas de la app son una lista JSON en sus ajustes; sin ninguna queda vacía o no está.
+    'cuenta=$(sed -n \'s/.*name="flutter\\.profiles">\\[{.*/si/p\' "/data/data/$p/shared_prefs/FlutterSharedPreferences.xml" 2>/dev/null | head -n 1)',
+    '[ -n "$cuenta" ] || { echo "PTOVISION todavía no tiene una cuenta: no se quitó nada, para no dejar al cliente sin canales. Mándale primero la cuenta."; exit 7; }',
     'c=0',
     `for q in ${packages.join(' ')}; do`,
     '  if ! pm path "$q" >/dev/null 2>&1; then echo "$q: no estaba"; continue; fi',

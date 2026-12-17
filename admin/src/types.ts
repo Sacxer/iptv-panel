@@ -2000,6 +2000,8 @@ export interface DecoPrepareInput {
   install_app: boolean;
   remove: string[];
   user_id: number | null;
+  /** Con varios equipos: la cuenta de cada uno, por dirección. */
+  accounts?: Record<string, number>;
 }
 
 export type DecoCommandStatus = 'pending' | 'sent' | 'done' | 'failed' | 'cancelled' | 'expired';
@@ -2092,6 +2094,33 @@ export interface DecoAdbDevice {
   /** Ya tiene nuestra app. */
   has_app?: boolean;
   removable?: DecoRemovableApp[];
+  /** Clientes vistos en esa dirección (solo al buscar en todos los clientes). */
+  users?: DecoAdbClient[];
+  /** El cliente, si en esa dirección hay uno solo y estuvo hace poco. */
+  user?: { id: number; username: string } | null;
+}
+
+export interface DecoAdbClient {
+  id: number;
+  username: string;
+  full_name: string;
+  last_seen_at: number;
+}
+
+/** Búsqueda en todos los clientes; `devices` se va llenando mientras corre. */
+export interface DecoAdbSearch {
+  id: number;
+  started_at: number;
+  finished_at: number | null;
+  error: string | null;
+  ports: number[];
+  total: number;
+  checked: number;
+  found: number;
+  /** Direcciones de fuera de la red del operador, que no se prueban. */
+  skipped: number;
+  devices: DecoAdbDevice[];
+  unreachable: { ip: string; users: DecoAdbClient[] }[];
 }
 
 export interface DecoAdbScan {

@@ -73,8 +73,8 @@ describe('preparar un TV box con PTOVISION', () => {
     await subirVersion({ versionName: '1.2.0', versionCode: 2012, abi: 'arm64-v8a' });
     const r = await ctx.api('POST', `/api/admin/decos/${agentId}/prepare`, { remove: [PERFECT], user_id: user.id });
     assert.equal(r.status, 201, JSON.stringify(r.data));
-    assert.deepEqual(r.data.commands.map((c) => c.type), ['install_app', 'only_ours', 'send_account', 'refresh']);
-    assert.equal(r.data.commands[2].label, 'Poner la cuenta de cliente-box');
+    assert.deepEqual(r.data.commands.map((c) => c.type), ['install_app', 'send_account', 'only_ours', 'refresh']);
+    assert.equal(r.data.commands[1].label, 'Poner la cuenta de cliente-box');
     const guardado = JSON.stringify(await ctx.db('deco_commands').select('*'));
     assert.ok(!guardado.includes('clave-secreta-1'));
 
@@ -153,6 +153,26 @@ describe('mantenimiento automático (nadie acepta nada en el televisor)', () => 
     assert.equal(d.kind.id, 'p281');
     assert.equal(d.display_name, 'Sinergy p281 (Amlogic)');
     assert.ok(d.commands.every((c) => c.created_by === 'automático'));
+  });
+
+  test('sin cuenta en la app no quita la otra; en cuanto se la ponen, vuelve a intentarlo', async () => {
+    await ctx.db('deco_commands').where({ agent_id: id }).decrement('created_at', 2 * 86400); // lo de antes, hace días
+    const tivimate = ENCENDIDO + apps(1013, 'ar.tvplayer.tv');
+    const r = await poll(tivimate);
+    assert.equal(valor(r, 'type'), 'only_ours');
+    await responder(r, 7); // «PTOVISION todavía no tiene una cuenta»
+    await new Promise((ok) => { setTimeout(ok, 1100); });
+    assert.equal(valor(await poll(tivimate), 'command'), undefined, 'no insiste en bucle');
+
+    const user = (await ctx.api('POST', '/api/admin/users', { username: 'cliente-auto', password: 'clave12345' })).data;
+    await ctx.api('POST', '/api/admin/decos/commands', { agent_ids: [id], type: 'send_account', params: { user_id: user.id } });
+    const cuenta = await poll(tivimate);
+    assert.equal(valor(cuenta, 'type'), 'send_account');
+    await responder(cuenta);
+    const otra = await poll(tivimate);
+    assert.equal(valor(otra, 'type'), 'only_ours');
+    await responder(otra);
+    await new Promise((ok) => { setTimeout(ok, 1100); });
   });
 
   test('si la instalación falla no insiste en bucle y la app vuelve a avisar', async () => {
@@ -311,8 +331,26 @@ AGENTE="$D/agente"
     assert.match(correr(installAppScript(files, '1.2.0')).out, /al día/);
   });
 
+  const ajustes = (cuentas) => fs.writeFileSync(
+    en(`data/data/${PKG}/shared_prefs/FlutterSharedPreferences.xml`),
+    `<map>\n    <string name="flutter.settings_live_format">ts</string>\n${cuentas === null ? '' : `    <string name="flutter.profiles">${cuentas}</string>\n`}</map>\n`,
+  );
+  const UNA_CUENTA = '[{&quot;id&quot;:&quot;1&quot;,&quot;name&quot;:&quot;x&quot;}]';
+
+  test('si nuestra app no tiene cuenta, no quita nada: el cliente se quedaría sin canales', async () => {
+    const { onlyOursScript } = await import('../src/services/decoPtovision.js');
+    for (const cuentas of [null, '[]']) {
+      ajustes(cuentas);
+      const r = correr(onlyOursScript([PERFECT]));
+      assert.equal(r.code, 7, r.out);
+      assert.match(r.out, /todavía no tiene una cuenta/);
+      assert.ok(fs.existsSync(en(`apps/${PERFECT}`)));
+    }
+  });
+
   test('quita Perfect Player, desactiva la de fábrica y cambia lo que abre al encender', async () => {
     const { onlyOursScript } = await import('../src/services/decoPtovision.js');
+    ajustes(UNA_CUENTA);
     const r = correr(onlyOursScript([PERFECT, 'ru.iptvremote.android.iptv.pro', 'ar.tvplayer.tv']));
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /com\.niklabs\.pp: quitada/);

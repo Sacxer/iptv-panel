@@ -1,7 +1,7 @@
 // Instalación del agente en los TV box por la red, usando la depuración ADB que traen abierta de fábrica.
 // Así no hay que llevar un PC hasta el equipo: el propio servidor se conecta, copia los archivos y lo reinicia.
 //
-// Todo pasa por aquí: buscar equipos en un rango de la red (puerto 5555), instalar en varios y, si se pide,
+// Todo pasa por aquí: buscar equipos en un rango de la red o en todos los clientes, instalar en varios y, si se pide,
 // cerrar la depuración al terminar. El trabajo corre en segundo plano y el panel consulta su avance.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,6 +9,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { config } from '../config.js';
+import { db } from '../db/index.js';
 import { logAction } from '../lib/log.js';
 import { HttpError, int, now } from '../lib/util.js';
 import {
@@ -21,6 +22,11 @@ const ADB = process.env.ADB_PATH || 'adb';
 const SCAN_TIMEOUT_MS = 1200;
 const SCAN_CONCURRENCY = 64;
 export const MAX_SCAN_HOSTS = 1024;
+/** Puertos que se prueban en cada cliente: el de siempre y el que se reenvía en su router. */
+export const CLIENT_PORTS = [ADB_PORT, 15555];
+const PROBE_CONCURRENCY = 4;
+const CLIENT_SEEN_SECONDS = 3 * 86400; // con más días, esa IP ya puede ser de otro cliente
+const SAME_CLIENT_SECONDS = 3600;
 
 /** Permite usar un script .js como "adb" (pruebas): se ejecuta con el mismo Node. */
 function adbCommand(args) {
@@ -207,6 +213,81 @@ export async function scan(range) {
   return { range, scanned: ips.length, devices };
 }
 
+/* ------------------------------------ Buscar en todos los clientes ------------------------------------ */
+
+/** Red propia del operador (privadas y CGNAT). A una IP pública puede haber cualquiera: no se toca. */
+export function redPropia(ip) {
+  const p = parseIp(ip);
+  if (!p) return false;
+  const [a, b] = p;
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** Direcciones desde las que se conectaron los clientes en los últimos días, con quién estaba en cada una. */
+async function clientAddresses(t = now()) {
+  const rows = await db('devices as d')
+    .join('users as u', 'u.id', db.raw('coalesce(d.user_id, d.last_user_id)'))
+    .whereNotNull('d.last_ip').where('d.last_seen_at', '>', t - CLIENT_SEEN_SECONDS)
+    .orderBy('d.last_seen_at', 'desc')
+    .select('d.last_ip', 'd.last_seen_at', 'u.id', 'u.username', 'u.full_name');
+  const porIp = new Map();
+  const ajenas = new Set();
+  for (const r of rows) {
+    const ip = String(r.last_ip).replace(/^::ffff:/i, '');
+    if (!redPropia(ip)) { ajenas.add(ip); continue; }
+    if (!porIp.has(ip)) porIp.set(ip, []);
+    const users = porIp.get(ip);
+    if (!users.some((u) => u.id === r.id)) {
+      users.push({ id: r.id, username: r.username, full_name: r.full_name || '', last_seen_at: Number(r.last_seen_at) });
+    }
+  }
+  return { addresses: [...porIp].map(([ip, users]) => ({ ip, users })), skipped: ajenas.size };
+}
+
+let busqueda = null; // la última búsqueda (solo corre una a la vez)
+let nextSearch = 1;
+
+/** La última búsqueda en todos los clientes, terminada o en curso; null si no se ha hecho ninguna. */
+export const clientSearch = () => busqueda;
+
+/**
+ * Prueba en todos los clientes si se puede llegar a un TV box. Solo mira: no instala ni cambia nada.
+ * Corre en segundo plano y el panel consulta el avance.
+ */
+export async function startClientSearch(admin) {
+  if (busqueda && !busqueda.finished_at) return busqueda;
+  const { available, error } = await adbAvailable();
+  if (!available) throw new HttpError(503, `Falta adb en el servidor: instálalo con "sudo apt-get install -y adb" (${error})`);
+  const { addresses, skipped } = await clientAddresses();
+  const job = {
+    id: nextSearch++, started_at: now(), finished_at: null, error: null, ports: CLIENT_PORTS,
+    total: addresses.length, checked: 0, found: 0, skipped, devices: [], unreachable: [],
+  };
+  busqueda = job;
+
+  (async () => {
+    const abiertos = [];
+    await pool(addresses, SCAN_CONCURRENCY / CLIENT_PORTS.length, async ({ ip, users }) => {
+      const puertos = await Promise.all(CLIENT_PORTS.map((port) => portOpen(ip, port)));
+      const con = CLIENT_PORTS.filter((_, i) => puertos[i]);
+      for (const port of con) abiertos.push({ dir: comoSeEscribe({ ip, port, target: `${ip}:${port}` }), users });
+      if (!con.length) job.unreachable.push({ ip, users });
+      job.checked += 1;
+      job.found = abiertos.length;
+    });
+    await pool(abiertos, PROBE_CONCURRENCY, async ({ dir, users }) => {
+      const equipo = await probeDevice(dir);
+      await adb(['disconnect', parseTarget(dir).target], { timeout: 10_000 });
+      // La cuenta se propone sola únicamente si en esa dirección hay un solo cliente y estuvo hace poco.
+      const seguro = users.length === 1 && now() - users[0].last_seen_at < SAME_CLIENT_SECONDS;
+      job.devices.push({ ...equipo, users, user: seguro ? { id: users[0].id, username: users[0].username } : null });
+    });
+    await logAction(admin, 'deco.adb_search', 'deco', null, { clientes: job.total, equipos: job.devices.length }).catch(() => {});
+  })().catch((err) => { job.error = err.message; }).finally(() => { job.finished_at = now(); });
+
+  return job;
+}
+
 /* ------------------------------------ Instalar ------------------------------------ */
 
 const jobs = new Map(); // id -> { id, started_at, finished_at, close_adb, devices: [...] }
@@ -258,15 +339,17 @@ export async function installOn(ip, { closeAdb = false, conf, files }) {
   }
   await paso('limpiar', ['-s', target, 'shell', 'rm', '-rf', REMOTE_DIR], { timeout: 15_000 });
 
-  if (closeAdb) {
-    // Con el agente instalado ya no hace falta la depuración abierta en la red.
+  // El instalador hace un primer reporte: de ahí sale el número del equipo en el panel.
+  const id = int(/\(equipo (\d+)\)/.exec(instalar.out)?.[1], 0) || null;
+  if (closeAdb && !id) {
+    log.push('La depuración quedó abierta: el agente todavía no pudo hablar con el panel y sería la única forma de volver a entrar.');
+  } else if (closeAdb) {
+    // Con el agente reportando ya no hace falta la depuración abierta en la red.
     await paso('cerrar depuración', ['-s', target, 'shell',
       'setprop persist.service.adb.enable 0; setprop service.adb.tcp.port -1; setprop persist.adb.tcp.port ""'], { timeout: 20_000 });
   }
   await paso('reiniciar', ['-s', target, 'reboot'], { timeout: 30_000 });
   await adb(['disconnect', target], { timeout: 10_000 });
-  // El instalador hace un primer reporte: de ahí sale el número del equipo en el panel.
-  const id = int(/\(equipo (\d+)\)/.exec(instalar.out)?.[1], 0) || null;
   return { ok: true, log, agentId: id };
 }
 
@@ -297,8 +380,11 @@ export async function startInstall(admin, { ips = [], close_adb: closeAdb = fals
   if (!setup.agent_url) throw new HttpError(400, 'Primero indica la dirección del portal para los equipos (Conectar TV box)');
   const conf = agentConfText(setup.agent_url, setup.enroll_token);
   const files = agentFiles();
-  if (prepare?.user_id && lista.length > 1) throw new HttpError(400, 'La cuenta se manda a un equipo a la vez: elige uno solo');
-  if (prepare) await checkPrepare(prepare); // que falle ahora y no con el equipo a medias
+  if (prepare?.user_id && lista.length > 1) throw new HttpError(400, 'Una misma cuenta no se reparte en varios equipos: elige uno solo');
+  // Con varios equipos, cada uno lleva la cuenta de su cliente: accounts = { dirección: id del cliente }.
+  const cuentas = prepare?.accounts || {};
+  const planDe = (ip) => ({ ...prepare, user_id: cuentas[ip] ?? prepare.user_id });
+  if (prepare) for (const ip of lista) await checkPrepare(planDe(ip)); // que falle ahora y no con el equipo a medias
 
   const job = {
     id: nextJob++,
@@ -321,7 +407,7 @@ export async function startInstall(admin, { ips = [], close_adb: closeAdb = fals
         device.agent_id = r.agentId || null;
         if (r.ok && prepare) {
           if (!r.agentId) throw new Error('El agente quedó instalado, pero no pudo hablar con el panel: prepáralo desde Control remoto cuando aparezca');
-          const { commands } = await prepareAgent(admin, r.agentId, prepare);
+          const { commands } = await prepareAgent(admin, r.agentId, planDe(device.ip));
           device.queued = commands.map((c) => c.label);
         }
       } catch (err) {

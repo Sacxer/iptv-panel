@@ -11,7 +11,7 @@ import {
   getAgent, getSetup, listAgents, listCommands, listFiles, prepareAgent, rotateEnrollToken, tempDecoFilePath, updateAgent, updateSetup,
 } from '../../services/decos.js';
 import { listPackages, savePackage, sendPackage } from '../../services/decoPaquetes.js';
-import { adbAvailable, jobState, scan, startInstall, suggestedRange } from '../../services/decoAdb.js';
+import { adbAvailable, clientSearch, jobState, scan, startClientSearch, startInstall, suggestedRange } from '../../services/decoAdb.js';
 
 const router = Router();
 router.use('/decos', adminOnly);
@@ -46,6 +46,9 @@ router.get('/decos/adb', async (_req, res) => {
 router.post('/decos/adb/scan', async (req, res) => {
   res.json(await scan(req.body?.range));
 });
+// Buscar en todos los clientes a cuáles TV box se puede llegar (en segundo plano; GET devuelve la última)
+router.get('/decos/adb/search', (_req, res) => res.json(clientSearch()));
+router.post('/decos/adb/search', async (req, res) => res.status(202).json(await startClientSearch(req.admin)));
 router.post('/decos/adb/install', async (req, res) => {
   res.status(202).json(await startInstall(req.admin, req.body || {}));
 });

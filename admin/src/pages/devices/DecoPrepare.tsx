@@ -1,5 +1,5 @@
 // Preparar un TV box: instalar PTOVISION, quitar las otras apps de IPTV y ponerle la cuenta del cliente.
-// El formulario se usa en la ficha del equipo y en «Instalar por red».
+// El formulario se usa en la ficha del equipo y en «Buscar TV box».
 import { useEffect, useState } from 'react';
 import { Search, Wand2, X } from 'lucide-react';
 import { api, errorMessage } from '../../api';
@@ -123,7 +123,7 @@ export function DecoPrepareFields({
             ))}
           </div>
         )}
-        <p className="muted text-xs">Se borran con sus datos (listas y claves guardadas). Solo se quitan si PTOVISION quedó instalada.</p>
+        <p className="muted text-xs">Se borran con sus datos (listas y claves guardadas). Solo se quitan si PTOVISION quedó instalada y con una cuenta: así el cliente no se queda sin canales.</p>
       </div>
 
       <FormField

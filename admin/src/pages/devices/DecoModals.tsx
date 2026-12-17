@@ -807,7 +807,8 @@ export function DecoSetupModal({ open, onClose }: { open: boolean; onClose: () =
               <span className="check-label">Mantener PTOVISION al día y sin otras apps de IPTV</span>
               <span className="muted text-xs">
                 Todos los equipos conectados instalan la última versión publicada y quitan Perfect Player y las demás apps de IPTV conocidas, sin
-                que nadie acepte nada en el televisor. Se hace al encender, con la pantalla apagada o de madrugada, para no cortar el programa.
+                que nadie acepte nada en el televisor. Las otras apps se quitan solo cuando PTOVISION ya
+                tiene una cuenta. Se hace al encender, con la pantalla apagada o de madrugada, para no cortar el programa.
               </span>
             </span>
           </label>

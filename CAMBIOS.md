@@ -5,6 +5,17 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.12.0 · 2026-12-16
+
+- **Buscar TV box en todos los clientes.** En *Dispositivos → Control remoto → Buscar TV box*, el panel prueba la casa
+  de cada cliente que se conectó en los últimos 3 días y muestra los TV box a los que se puede entrar: de quién es, qué
+  modelo y qué apps de IPTV tiene. Solo mira; en cada uno hay un botón «Opciones» para instalar PTOVISION, quitar otras
+  apps y poner la cuenta, que ya viene propuesta. También lista los clientes a los que no se puede entrar.
+- Al instalar en varios a la vez, cada equipo recibe la cuenta de su propio cliente.
+- **Corregido: nadie se queda sin canales.** Las otras apps (TiviMate, Perfect Player…) ya no se quitan mientras
+  PTOVISION no tenga una cuenta puesta. Primero se instala, después se pone la cuenta y al final se quitan.
+- La depuración del TV box se cierra al terminar solo si el agente ya habló con el panel, para no perder el acceso.
+
 ## 1.11.0 · 2026-12-16
 
 - **Preparar un TV box a distancia.** En *Dispositivos → Control remoto*, «Preparar con PTOVISION» instala o

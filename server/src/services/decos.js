@@ -336,9 +336,14 @@ async function mantenerApp(agent, st, inventory, settings, t) {
   });
   if (!tarea) return;
   const reciente = await db('deco_commands').where({ agent_id: agent.id, type: tarea.type, created_by: AUTO.username })
-    .where('created_at', '>', t - AUTO_RETRY_SECONDS).orderBy('id', 'desc').first('label');
-  // Una versión más nueva no espera el día; la misma, sí.
-  if (reciente && (tarea.type !== 'install_app' || reciente.label.endsWith(` ${latest.release.version_name}`))) return;
+    .where('created_at', '>', t - AUTO_RETRY_SECONDS).orderBy('id', 'desc').first('id', 'label');
+  // No esperan el día: una versión más nueva, y quitar las otras apps si después le pusieron la cuenta.
+  if (reciente) {
+    const cambio = tarea.type === 'install_app'
+      ? !reciente.label.endsWith(` ${latest.release.version_name}`)
+      : await db('deco_commands').where({ agent_id: agent.id, type: 'send_account', status: 'done' }).where('id', '>', reciente.id).first('id');
+    if (!cambio) return;
+  }
   await createCommands(AUTO, { agent_ids: [agent.id], ...tarea });
 }
 
@@ -792,7 +797,7 @@ export async function checkPrepare(body = {}) {
 }
 
 /**
- * Deja un equipo listo: nuestra app, sin las otras apps de IPTV y con la cuenta del cliente. Son órdenes
+ * Deja un equipo listo: nuestra app, con la cuenta del cliente y sin las otras apps de IPTV. Son órdenes
  * normales en fila (se ven en su historial); cada una comprueba lo que necesita de la anterior.
  */
 export async function prepareAgent(admin, agentId, body = {}) {
@@ -800,8 +805,8 @@ export async function prepareAgent(admin, agentId, body = {}) {
   const plan = await checkPrepare(body);
   const pasos = [];
   if (plan.install_app) pasos.push(['install_app', {}]);
-  if (plan.remove.length) pasos.push(['only_ours', { packages: plan.remove }]);
   if (plan.user_id) pasos.push(['send_account', { user_id: plan.user_id }]);
+  if (plan.remove.length) pasos.push(['only_ours', { packages: plan.remove }]); // solo si la nuestra quedó con cuenta
   pasos.push(['refresh', {}]); // al final, la lista de apps queda al día en el panel
   const commands = [];
   for (const [type, params] of pasos) {
