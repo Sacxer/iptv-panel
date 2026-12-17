@@ -434,7 +434,7 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
             </div>
             <p className="muted text-sm">
               {terminado
-                ? `Terminado: ${bien} ${bien === 1 ? 'equipo instalado' : 'equipos instalados'}${mal > 0 ? `, ${mal} con problemas` : ''}. Los equipos se reinician y aparecen en esta lista en un minuto.`
+                ? `Terminado: ${bien} ${bien === 1 ? 'equipo instalado' : 'equipos instalados'}${mal > 0 ? `, ${mal} con problemas` : ''}. Aparecen en esta lista en un minuto, sin reiniciarse.`
                 : 'Puedes cerrar esta ventana: la instalación sigue en el servidor.'}
             </p>
           </>

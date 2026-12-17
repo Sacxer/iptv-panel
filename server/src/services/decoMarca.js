@@ -149,6 +149,11 @@ export function marcaScript(kind, files) {
     'echo "$R" | grep -v "^PV_AVISO_AGENTE"',
     'rm -rf "$S"',
     'if ! echo "$R" | grep -q "^PV_LISTO"; then [ "$c" -ne 0 ] || c=1; exit $c; fi',
-    'echo "Listo: el logo y el video de PTOVISION salen la próxima vez que el equipo encienda."',
+    // El instalador solo cambia el primer logo si encuentra el de fábrica que conoce; si no, lo deja.
+    'if echo "$R" | grep -q "no se cambia"; then',
+    '  echo "Listo: el video de arranque de PTOVISION sale la próxima vez que el equipo encienda. El primer logo se dejó el de fábrica (este equipo trae otro)."',
+    'else',
+    '  echo "Listo: el logo y el video de PTOVISION salen la próxima vez que el equipo encienda."',
+    'fi',
   ].join('\n');
 }

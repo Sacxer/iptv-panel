@@ -254,8 +254,9 @@ export function sendAccountScript(code) {
     '  sleep 4',
     '  r=$(sed -n \'s/.*name="flutter\\.cuenta_remota">\\([^<]*\\)<.*/\\1/p\' "/data/data/$p/shared_prefs/FlutterSharedPreferences.xml" 2>/dev/null | tail -n 1)',
     '  case $r in',
-    `    "${code}|ok|"*) echo "Cuenta puesta: \${r##*|}"; exit 0 ;;`,
-    `    "${code}|error|"*) echo "La app no pudo poner la cuenta: \${r##*|}"; exit 5 ;;`,
+    // [|] y no | a secas: en el sh de Android (mksh) un | suelto en el patrón es «o» y se comía todo el texto.
+    `    "${code}|ok|"*) echo "Cuenta puesta: \${r##*[|]}"; exit 0 ;;`,
+    `    "${code}|error|"*) echo "La app no pudo poner la cuenta: \${r##*[|]}"; exit 5 ;;`,
     '  esac',
     '  i=$((i + 1))',
     'done',

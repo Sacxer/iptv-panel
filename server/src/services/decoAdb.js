@@ -43,7 +43,7 @@ export function adb(args, { timeout = 60_000 } = {}) {
   return new Promise((resolve) => {
     execFile(cmd, cmdArgs, { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
       const out = `${stdout || ''}${stderr || ''}`.trim();
-      resolve({ ok: !err, out: out || (err ? err.message : '') });
+      resolve({ ok: !err, code: err ? (err.code ?? err.signal ?? null) : 0, out: out || (err ? err.message : '') });
     });
   });
 }
@@ -364,9 +364,12 @@ export async function installOn(ip, { closeAdb = false, conf, files }) {
   }
 
   const instalar = await paso('instalar', ['-s', target, 'shell', 'sh', `${REMOTE_DIR}/instalar-agente.sh`], { timeout: 180_000 });
-  if (!instalar.ok || /Falta |No se pudo|Hace falta root/i.test(instalar.out)) {
+  // Se juzga por lo que dice el instalador, no por el código de salida: hay equipos en los que adb termina
+  // con error aunque todo salió bien (el agente quedó instalado y reportando).
+  if (!/Agente instalado/.test(instalar.out) || /Falta |No se pudo|Hace falta root/i.test(instalar.out)) {
     return { ok: false, log, error: 'La instalación en el equipo falló (mira el detalle)' };
   }
+  if (!instalar.ok) log.push(`(adb terminó con código ${instalar.code}, pero el agente quedó instalado)`);
   await paso('limpiar', ['-s', target, 'shell', 'rm', '-rf', REMOTE_DIR], { timeout: 15_000 });
 
   // El instalador hace un primer reporte: de ahí sale el número del equipo en el panel.

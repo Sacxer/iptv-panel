@@ -50,7 +50,11 @@ if (resto[0] === 'push') {
 if (resto[0] === 'shell' && resto[1] === 'sh') {
   if (equipo === '10.9.9.5') { console.log('No se pudo escribir en /system'); process.exit(0); }
   console.log('Agente instalado en /system/iptv-agente');
-  if (equipo === '10.9.9.6') console.log('Reporte entregado a http://x (equipo ' + fs.readFileSync(process.env.ADB_LOG + '.id', 'utf8') + '). Próxima consulta en 60 s.');
+  if (equipo === '10.9.9.6') {
+    console.log('Reporte entregado a http://x (equipo ' + fs.readFileSync(process.env.ADB_LOG + '.id', 'utf8') + '). Próxima consulta en 60 s.');
+    // Como en un Sinergy real: todo bien, pero adb termina con código 1.
+    process.exit(1);
+  }
   process.exit(0);
 }
 console.log('ok'); process.exit(0);

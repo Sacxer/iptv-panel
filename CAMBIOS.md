@@ -5,6 +5,15 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.14.3 · 2026-12-17
+
+- **Conectar TV box** ya no marca «La instalación en el equipo falló» cuando el agente sí quedó instalado: en algunos
+  Sinergy, adb termina con error aunque todo salió bien. Ahora se juzga por lo que dice el instalador, y al terminar
+  sigue con la limpieza y el cierre de la depuración. El aviso final ya no dice que los equipos se reinician.
+- **Poner la cuenta** ya muestra el usuario que quedó («Cuenta puesta: …» salía vacío en los TV box).
+- **Imagen de PTOVISION**: si el equipo trae un primer logo de fábrica distinto, el resultado lo dice (ese logo se deja
+  y solo cambia el video de arranque).
+
 ## 1.14.2 · 2026-12-17
 
 - **Conexiones por dispositivo**: en cada equipo se elige cuántos canales puede ver a la vez (al agregarlo o al

@@ -52,3 +52,4 @@ sh "$DEST/iptv-agente.sh" una-vez
 ( trap '' HUP; exec sh "$DEST/iptv-agente.sh" </dev/null >/dev/null 2>&1 ) &
 sleep 1
 echo 'El agente quedó corriendo; no hace falta reiniciar el equipo.'
+exit 0
