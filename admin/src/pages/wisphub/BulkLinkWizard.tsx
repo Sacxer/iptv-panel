@@ -35,6 +35,8 @@ interface BulkForm {
   planContains: string;
   search: string;
   matchBy: BillingMatchBy[];
+  /** Ajuste de Conexión: solo las cuentas reconocidas, sin crear nuevas. */
+  onlyRecognized: boolean;
   createMissing: boolean;
   usernameFrom: UsernameFrom;
   passwordMode: PasswordMode;
@@ -97,7 +99,8 @@ function defaultForm(overview: BillingOverview, target: Target, plan = '', searc
     planContains: plan,
     search,
     matchBy: fromConfig.length > 0 ? fromConfig : ['document', 'email', 'phone', 'username'],
-    createMissing: true,
+    onlyRecognized: overview.config.only_recognized ?? true,
+    createMissing: !(overview.config.only_recognized ?? true),
     usernameFrom: 'cedula',
     passwordMode: 'cedula',
     fixedPassword: '',
@@ -105,7 +108,7 @@ function defaultForm(overview: BillingOverview, target: Target, plan = '', searc
     maxConnections: '1',
     expiry: 'never',
     months: '1',
-    applyStatus: true,
+    applyStatus: overview.cut_mode !== 'manual', // en modo manual, WispHub no corta a nadie
   };
 }
 
@@ -428,7 +431,8 @@ export function SyncAllDialog({ overview, summary, initialStatus = '', onClose, 
 function OptionsSummary({ form }: { form: BulkForm }) {
   const matchLabels = form.matchBy.map((k) => MATCH_OPTIONS.find((m) => m.key === k)?.label ?? k).join(', ');
   let creds: ReactNode;
-  if (!form.createMissing) creds = <>No se crean cuentas nuevas: los que no coincidan quedan sin vincular.</>;
+  if (form.onlyRecognized) creds = <><strong>Solo los clientes reconocidos:</strong> a los demás no se les crea cuenta ni se les cambia nada.</>;
+  else if (!form.createMissing) creds = <>No se crean cuentas nuevas: los que no coincidan quedan sin vincular.</>;
   else if (form.usernameFrom === 'cedula' && form.passwordMode === 'cedula')
     creds = (
       <>
@@ -446,7 +450,7 @@ function OptionsSummary({ form }: { form: BulkForm }) {
     <>
       <li>{creds}</li>
       <li>
-        <strong>Vincula por:</strong> {matchLabels || '—'}
+        <strong>Se reconocen por:</strong> {matchLabels ? `${matchLabels}, ` : ''}número de la cuenta e IP
       </li>
       <li>
         <strong>Estado de WispHub:</strong> {form.applyStatus ? 'se aplica ya (suspendido → suspendido, cancelado → deshabilitado; Gratis nunca se corta)' : 'no se aplica ahora'}
@@ -746,7 +750,7 @@ function OptionsFields({
         </div>
       </FormField>
 
-      <div className="bulk-option">
+      {!form.onlyRecognized && <div className="bulk-option">
         <Switch
           checked={form.createMissing}
           onChange={(v) => set('createMissing', v)}
@@ -807,7 +811,7 @@ function OptionsFields({
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="bulk-option">
         <Switch
@@ -945,7 +949,7 @@ function LeftOutNote({ r, createMissing }: { r: BulkLinkResult; createMissing: b
   return (
     <Alert tone="amber">
       {parts.join(' y ')} quedarán sin vincular.{' '}
-      {!createMissing && r.no_match > 0 ? 'Activa «Crear cuenta IPTV para los que no existan» para darles una cuenta nueva, o vincúlalos a mano. ' : ''}
+      {!createMissing && r.no_match > 0 ? 'Puede revisarlos en «Comparar cuentas» o vincularlos a mano. ' : ''}
       {r.ambiguous > 0 ? 'Los ambiguos debes vincularlos a mano desde la tabla.' : ''}
     </Alert>
   );
@@ -1051,12 +1055,12 @@ function ActionCell({ item }: { item: BulkLinkItem }) {
 
 // ---------- Resultado ----------
 
-function csvCell(v: string | number | null | undefined): string {
+export function csvCell(v: string | number | null | undefined): string {
   const s = v === null || v === undefined ? '' : String(v);
   return /[";\n\r,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function stamp(): string {
+export function stamp(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;

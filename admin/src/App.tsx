@@ -31,6 +31,7 @@ const LogsPage = lazy(() => import('./pages/LogsPage').then((m) => ({ default: m
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage').then((m) => ({ default: m.DevicesPage })));
 const ServersPage = lazy(() => import('./pages/streaming/ServersPage').then((m) => ({ default: m.ServersPage })));
 const MainServerPage = lazy(() => import('./pages/streaming/MainServerPage').then((m) => ({ default: m.MainServerPage })));
+const ClientDetailPage = lazy(() => import('./pages/users/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage })));
 const ServerDetailPage = lazy(() => import('./pages/streaming/ServerDetailPage').then((m) => ({ default: m.ServerDetailPage })));
 const ProfilesPage = lazy(() => import('./pages/streaming/ProfilesPage').then((m) => ({ default: m.ProfilesPage })));
 const AstraPage = lazy(() => import('./pages/streaming/AstraPage').then((m) => ({ default: m.AstraPage })));
@@ -70,6 +71,7 @@ export function App() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="clientes" element={<UsersPage />} />
+        <Route path="clientes/:id" element={<ClientDetailPage />} />
         <Route path="usuarios" element={<RedirectKeepQuery to="/clientes" />} />
         <Route path="dispositivos" element={<DevicesPage />} />
         <Route path="administradores" element={<RedirectKeepQuery to="/usuarios-panel" />} />

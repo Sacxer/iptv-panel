@@ -239,7 +239,7 @@ describe('vinculación en lote con WispHub', () => {
     wispBase = `http://127.0.0.1:${wisp.address().port}/api`;
     await api('PUT', '/api/admin/integrations/billing', {
       cut_mode: 'manual',
-      config: { enabled: false, base_url: wispBase, api_key: 'X.Y', auto_link: false, page_size: 300 },
+      config: { enabled: false, base_url: wispBase, api_key: 'X.Y', auto_link: false, only_recognized: false, page_size: 300 },
     });
     await db('external_clients').del();
     const sync = await api('POST', '/api/admin/integrations/billing/sync');

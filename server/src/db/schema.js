@@ -862,6 +862,58 @@ const migrations = {
       await knex.schema.dropTableIfExists('activation_codes');
     },
   },
+
+  '022_client_history': {
+    // Desde qué IP se conecta cada cliente y qué canales abre, y la IP y dirección que tiene en la plataforma
+    // de facturación. Con las IP se compara qué cuenta es de qué cliente.
+    async up(knex) {
+      await knex.schema.createTable('user_ips', (t) => {
+        t.increments('id');
+        t.integer('user_id').unsigned().notNullable().references('users.id').onDelete('CASCADE');
+        t.string('ip', 64).notNullable().index();
+        t.bigInteger('first_seen_at').notNullable();
+        t.bigInteger('last_seen_at').notNullable();
+        t.unique(['user_id', 'ip']);
+      });
+      await knex.schema.createTable('user_views', (t) => {
+        t.increments('id');
+        t.integer('user_id').unsigned().notNullable().references('users.id').onDelete('CASCADE');
+        t.integer('stream_id').unsigned().notNullable();
+        t.integer('day').notNullable().index(); // días desde 1970
+        t.integer('views').notNullable().defaultTo(0);
+        t.bigInteger('last_at').notNullable();
+        t.unique(['user_id', 'stream_id', 'day']);
+      });
+      await knex.schema.alterTable('external_clients', (t) => {
+        t.string('ip', 64).nullable();
+        t.string('address', 255).nullable();
+      });
+      // Lo que ya se sabe: la última IP de cada cuenta y de cada uno de sus equipos.
+      const vistas = new Map();
+      const anotar = (userId, ip, desde, hasta) => {
+        const dir = String(ip || '').replace(/^::ffff:/i, '');
+        if (!userId || !dir || !hasta) return;
+        const k = `${userId}|${dir}`;
+        const v = vistas.get(k) || { user_id: userId, ip: dir, first_seen_at: Number(desde || hasta), last_seen_at: Number(hasta) };
+        v.first_seen_at = Math.min(v.first_seen_at, Number(desde || hasta));
+        v.last_seen_at = Math.max(v.last_seen_at, Number(hasta));
+        vistas.set(k, v);
+      };
+      for (const d of await knex('devices').select('user_id', 'last_user_id', 'last_ip', 'first_seen_at', 'last_seen_at')) {
+        anotar(d.last_user_id || d.user_id, d.last_ip, d.last_seen_at, d.last_seen_at);
+      }
+      for (const u of await knex('users').whereNotNull('last_ip').select('id', 'last_ip', 'last_seen_at')) {
+        anotar(u.id, u.last_ip, u.last_seen_at, u.last_seen_at);
+      }
+      const filas = [...vistas.values()];
+      for (let i = 0; i < filas.length; i += 100) await knex('user_ips').insert(filas.slice(i, i + 100));
+    },
+    async down(knex) {
+      await knex.schema.dropTableIfExists('user_views');
+      await knex.schema.dropTableIfExists('user_ips');
+      await knex.schema.alterTable('external_clients', (t) => { t.dropColumns('ip', 'address'); });
+    },
+  },
 };
 
 export const migrationSource = {

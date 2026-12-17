@@ -5,6 +5,23 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.13.0 · 2026-12-16
+
+- **Comparar las cuentas con WispHub.** En *Migración WispHub → Comparar cuentas* se ve de qué cliente es cada cuenta
+  y cuáles sobran: repetidas, de clientes retirados, en uso sin dueño conocido y nunca usadas. También salen los
+  clientes de WispHub que no tienen cuenta. Cada lista se puede descargar para Excel.
+- Se reconocen por cédula, por el número de la cuenta (si está escrito en algún dato de WispHub) y por la **IP** desde
+  la que se conectan. Si las señales no coinciden no se adivina: la cuenta queda «Por revisar».
+- Comparar solo mira: no corta, no vincula y no borra a nadie. Desde la lista se pueden unir las que coinciden
+  (completa nombre, cédula y teléfono sin pisar lo escrito) o deshabilitar las que sobran, que se pueden habilitar otra vez.
+- **Sincronizar solo los clientes reconocidos.** La sincronización con WispHub une las cuentas que reconoce sin dudas (por
+  cédula, número o IP), les pone nombre, cédula y teléfono, y deja a los demás como están: **ya no crea cuentas nuevas**.
+  Viene encendido; se cambia en *Conexión*. Una cuenta que se usa desde dos casas queda «Por revisar».
+- En modo de cortes «Manual», el botón de sincronizar ya no viene marcado para aplicar suspensiones.
+- **Ficha del cliente.** Al tocar un cliente se abre su página con sus datos, la suscripción, las acciones, sus
+  dispositivos, lo que ve y el registro de lo que se ha hecho con su cuenta.
+- El panel guarda desde qué IP se conecta cada cliente (un año) y qué canales abre (90 días).
+
 ## 1.12.0 · 2026-12-16
 
 - **Buscar TV box en todos los clientes.** En *Dispositivos → Control remoto → Buscar TV box*, el panel prueba la casa

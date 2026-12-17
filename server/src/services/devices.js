@@ -5,6 +5,7 @@ import { clientIp } from '../lib/access.js';
 import { detectDevice } from '../lib/deviceDetect.js';
 import { getSettings } from '../lib/settings.js';
 import { bool, now } from '../lib/util.js';
+import { anotarIp } from './historialCliente.js';
 
 export const TYPE_LABEL = {
   tvbox: 'TV Box', smart_tv: 'Smart TV', mobile: 'Celular', tablet: 'Tablet', pc: 'PC', stb: 'Decodificador', unknown: 'Desconocido',
@@ -110,6 +111,7 @@ export async function recordDeviceSeen(req, user, activity) {
     if (WRITE_THROTTLE_MS > 0 && last && Date.now() - last < WRITE_THROTTLE_MS) return findByUid(uid);
     lastWrite.set(throttleKey, Date.now());
     if (lastWrite.size > 50_000) lastWrite.clear();
+    void anotarIp(user.id, ip);
 
     const t = now();
     let device = await findByUid(uid);

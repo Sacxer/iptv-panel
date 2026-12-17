@@ -8,11 +8,12 @@ import { formatDateTime, formatNumber, timeAgo } from '../../utils/format';
 import { CUT_MODE } from '../../utils/labels';
 import type { BillingOverview } from '../../types';
 import { BillingIntegrationTab, RunsHistory } from './BillingIntegrationTab';
+import { CompareTab } from './CompareTab';
 import { ExternalClientsTab } from './ExternalClientsTab';
 import { AutoSyncCard, CheckSuspendedButton } from './AutoSync';
 
-type TabKey = 'clientes' | 'conexion' | 'historial';
-const TABS: TabKey[] = ['clientes', 'conexion', 'historial'];
+type TabKey = 'clientes' | 'comparar' | 'conexion' | 'historial';
+const TABS: TabKey[] = ['clientes', 'comparar', 'conexion', 'historial'];
 
 export function WisphubMigrationPage() {
   const [params, setParams] = useSearchParams();
@@ -112,6 +113,7 @@ export function WisphubMigrationPage() {
               </>
             ),
           },
+          { value: 'comparar', label: 'Comparar cuentas' },
           { value: 'conexion', label: 'Conexión' },
           { value: 'historial', label: 'Historial' },
         ]}
@@ -123,6 +125,8 @@ export function WisphubMigrationPage() {
           billing.error ? <ErrorState message={billing.error} onRetry={() => void billing.reload()} /> : <Spinner label="Cargando…" />
         ) : tab === 'conexion' ? (
           <BillingIntegrationTab overview={o} onChanged={setOverview} />
+        ) : tab === 'comparar' ? (
+          <CompareTab overview={o} onGoToConnection={() => setTab('conexion')} onChanged={() => void billing.reload(true)} />
         ) : (
           <ExternalClientsTab overview={o} onChanged={() => void billing.reload(true)} />
         )}

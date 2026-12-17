@@ -192,15 +192,18 @@ export function MessagesTab({ reminderFilter, onClearReminder }: { reminderFilte
   );
 }
 
-function MessageFormModal({
+export function MessageFormModal({
   open,
   message,
+  user = null,
   packages,
   onClose,
   onSaved,
 }: {
   open: boolean;
   message: Message | null;
+  /** Cliente ya elegido (desde su ficha). */
+  user?: { id: number; username: string } | null;
   packages: Package[];
   onClose: () => void;
   onSaved: () => void;
@@ -229,10 +232,10 @@ function MessageFormModal({
       });
       setUserLabel(message.target === 'user' ? message.target_label : '');
     } else {
-      setForm({ title: '', body: '', target: 'all', user_id: null, package_id: null, expires_at: null, kind: 'general', display: 'inbox' });
-      setUserLabel('');
+      setForm({ title: '', body: '', target: user ? 'user' : 'all', user_id: user?.id ?? null, package_id: null, expires_at: null, kind: 'general', display: 'inbox' });
+      setUserLabel(user?.username ?? '');
     }
-  }, [open, message]);
+  }, [open, message, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof MessageInput>(k: K, v: MessageInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 

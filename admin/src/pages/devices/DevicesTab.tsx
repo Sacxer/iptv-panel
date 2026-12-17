@@ -314,7 +314,7 @@ export function DevicesTab({ filters, setFilters, clientLabel, canEdit, paused, 
       render: (d) =>
         d.user_id !== null ? (
           <div className="cell-main">
-            <Link className="link strong" to={`/clientes?search=${encodeURIComponent(d.username ?? '')}`}>
+            <Link className="link strong" to={`/clientes/${d.user_id}`}>
               {d.username}
             </Link>
             {d.client_name && <span className="muted text-xs">{d.client_name}</span>}

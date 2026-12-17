@@ -14,6 +14,7 @@ import { db, insertId } from '../db/index.js';
 import { logAction } from '../lib/log.js';
 import { getSettings, saveSettings } from '../lib/settings.js';
 import { HttpError, bool, chunk, now } from '../lib/util.js';
+import { completarDatos, reconocidosSinUnir } from './compararClientes.js';
 
 export const WISPHUB_PRESET = {
   provider: 'wisphub',
@@ -62,6 +63,8 @@ export function normalizeRecord(raw, config) {
     email: pick('email', 'email'),
     phone: pick('phone', 'phone', 'telefono'),
     plan: pick('plan', 'plan'),
+    ip: pick('ip', 'ip', 'ip_servicio'),
+    address: pick('address', 'address', 'direccion'),
   };
 }
 
@@ -236,13 +239,29 @@ async function upsertExternal(provider, normalized, rawRecords, t) {
         const data = {
           name: n.name.slice(0, 255), document_id: n.document_id.slice(0, 64), username: n.username.slice(0, 128),
           email: n.email.slice(0, 255), phone: n.phone.slice(0, 64), status: n.status.slice(0, 64), plan: n.plan.slice(0, 255),
-          raw, synced_at: t,
+          ip: n.ip.slice(0, 64), address: n.address.slice(0, 255), raw, synced_at: t,
         };
         if (prev) await trx('external_clients').where({ id: prev.id }).update(data);
         else await trx('external_clients').insert({ provider, external_id: n.external_id.slice(0, 128), ...data });
       }
     }
   });
+}
+
+/** Solo refresca la copia local de los clientes externos: no vincula ni cambia el estado de nadie. Devuelve cuántos llegaron. */
+export async function refreshExternalClients() {
+  const config = (await getSettings()).billing_integration;
+  if (running) throw new HttpError(409, 'Hay una sincronización en curso: espera a que termine');
+  running = true;
+  try {
+    const { records, base_url: baseUrl } = await fetchExternalClients(config);
+    await rememberBase(config, baseUrl);
+    const normalized = records.map((r) => normalizeRecord(r, config));
+    await upsertExternal(config.provider, normalized, records, now());
+    return normalized.length;
+  } finally {
+    running = false;
+  }
 }
 
 /**
@@ -273,6 +292,9 @@ async function autoLink(provider, config, { dryRun = false } = {}) {
     document: (e) => digits(e.document_id), email: (e) => normalizeText(e.email),
     phone: (e) => digits(e.phone).slice(-10), username: (e) => normalizeText(e.username),
   };
+  // Además, las cuentas que se reconocen por la IP o por su número sin ninguna duda.
+  const reconocidos = bool(config.auto_link) ? await reconocidosSinUnir(config) : new Map();
+  const userById = new Map(users.map((u) => [u.id, u]));
   let linked = 0;
   for (const e of unlinked) {
     let user = byExternalId.get(e.external_id);
@@ -291,12 +313,17 @@ async function autoLink(provider, config, { dryRun = false } = {}) {
         }
       }
     }
+    const r = reconocidos.get(e.id);
+    if (!user && r && !linkedUserIds.has(r.user_id)) {
+      user = userById.get(r.user_id);
+      method = r.method;
+    }
     if (!user) continue;
     linkedUserIds.add(user.id);
     proposed.set(e.id, { user_id: user.id, method });
     if (!dryRun) {
       await db('external_clients').where({ id: e.id }).update({ user_id: user.id, link_method: method });
-      await db('users').where({ id: user.id }).whereNull('external_id').update({ external_id: e.external_id });
+      await completarDatos(db, user.id, e);
     }
     linked++;
   }

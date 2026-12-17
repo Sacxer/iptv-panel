@@ -8,7 +8,7 @@ import type { LogEntry } from '../types';
 import { formatDateTime, logDetails, truncate } from '../utils/format';
 import { LOG_ACTION_LABEL } from '../utils/labels';
 
-function actionTone(action: string) {
+export function actionTone(action: string) {
   const a = action.toLowerCase();
   if (a.includes('delete') || a.includes('elimin') || a.includes('suspend')) return 'red' as const;
   if (a.includes('create') || a.includes('crear') || a.includes('reactivate')) return 'green' as const;

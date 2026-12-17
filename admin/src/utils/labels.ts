@@ -185,6 +185,20 @@ export const CUT_MODE: Record<CutMode, { label: string; short: string }> = {
 
 /** Acciones del registro de actividad con un texto propio. */
 export const LOG_ACTION_LABEL: Record<string, string> = {
+  'user.create': 'Creó la cuenta',
+  'user.update': 'Cambió los datos',
+  'user.suspend': 'Suspendió el servicio',
+  'user.reactivate': 'Reactivó el servicio',
+  'user.extend': 'Extendió el vencimiento',
+  'user.activation_code': 'Generó un código de activación',
+  'user.activation_code_revoked': 'Anuló un código de activación',
+  'user.bulk.enable': 'Habilitó (en lote)',
+  'user.bulk.disable': 'Deshabilitó (en lote)',
+  'user.bulk.suspend': 'Suspendió (en lote)',
+  'user.bulk.reactivate': 'Reactivó (en lote)',
+  'user.bulk.extend': 'Extendió el vencimiento (en lote)',
+  'user.bulk.set_packages': 'Cambió los paquetes (en lote)',
+  'user.bulk.set_content': 'Cambió el contenido (en lote)',
   'system.public_url_follow': 'La IP del servidor cambió: URL actualizada',
   'server.ip_follow': 'La IP del nodo cambió: URL actualizada',
   'system.ports': 'Cambió los puertos para clientes',
@@ -228,6 +242,9 @@ export const LINK_METHOD: Record<string, string> = {
   bulk: 'En lote',
   same_document: 'Misma cédula',
   created: 'Cuenta creada',
+  compare: 'Al comparar',
+  ip: 'Por IP',
+  code: 'Por su número',
 };
 
 export const MAPPED_STATUS: Record<string, { label: string; tone: Tone }> = {

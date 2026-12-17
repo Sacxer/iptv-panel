@@ -77,6 +77,7 @@ function toForm(c: BillingConfig): FormState {
     },
     match_by: [...(c.match_by ?? [])],
     auto_link: c.auto_link,
+    only_recognized: c.only_recognized ?? true,
     reactivate: c.reactivate,
     interval_minutes: c.interval_minutes ?? 15,
     suspension_reason: c.suspension_reason ?? '',
@@ -349,10 +350,19 @@ export function BillingIntegrationTab({ overview, onChanged }: { overview: Billi
 
         <div className="subcard">
           <Switch
+            checked={form.only_recognized ?? true}
+            onChange={(v) => set('only_recognized', v)}
+            label="Sincronizar solo los clientes reconocidos"
+            description="Une cada cliente con su cuenta solo si se sabe cuál es. A los demás no les crea cuenta ni les cambia nada."
+          />
+        </div>
+
+        <div className="subcard">
+          <Switch
             checked={form.auto_link}
             onChange={(v) => set('auto_link', v)}
             label="Vinculación automática"
-            description="Relaciona cada cliente de la plataforma con un cliente IPTV comparando estos datos, en este orden."
+            description="Relaciona cada cliente de la plataforma con su cuenta comparando estos datos, en este orden, y después por la IP desde la que se conecta."
           />
           <div className="match-options">
             {MATCH_OPTIONS.map((m) => {

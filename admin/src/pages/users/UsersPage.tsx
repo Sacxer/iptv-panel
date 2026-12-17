@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   MonitorSmartphone,
   Ban,
   CalendarPlus,
+  IdCard,
   KeyRound,
   MonitorPlay,
   Package as PackageIcon,
@@ -63,6 +64,7 @@ type Target = { kind: 'single'; user: User } | { kind: 'bulk'; ids: number[] };
 
 export function UsersPage() {
   const { isAdmin } = useAuth();
+  const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
@@ -274,8 +276,8 @@ export function UsersPage() {
       sortKey: 'username',
       render: (u) => (
         <div className="cell-main">
-          <span className="strong">{u.username}</span>
-          {u.full_name && <span className="muted text-sm">{u.full_name}</span>}
+          <Link to={`/clientes/${u.id}`} className="link strong">{u.full_name || u.username}</Link>
+          {u.full_name && <span className="muted text-sm">{u.username}</span>}
         </div>
       ),
     },
@@ -398,6 +400,7 @@ export function UsersPage() {
           </button>
           <ActionMenu
             items={[
+              { label: 'Abrir la ficha', icon: <IdCard size={15} />, onClick: () => navigate(`/clientes/${u.id}`) },
               { label: 'Editar', icon: <Pencil size={15} />, onClick: () => { setFormUser(u); setFormOpen(true); } },
               { label: 'Datos de acceso / M3U', icon: <KeyRound size={15} />, onClick: () => setAccessUser(u) },
               { label: 'Ver conexiones', icon: <Activity size={15} />, onClick: () => setConnUser(u) },

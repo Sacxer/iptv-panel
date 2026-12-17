@@ -12,6 +12,7 @@ import {
 } from '../../services/billingSync.js';
 import { serializeUsers } from '../../lib/serialize.js';
 import { bulkLink } from '../../services/billingBulkLink.js';
+import { compararConPlataforma, unirComparados } from '../../services/compararClientes.js';
 
 const router = Router();
 router.use(adminOnly);
@@ -33,6 +34,7 @@ function configPatch(body) {
   if (body.page_size !== undefined) out.page_size = Math.max(1, Math.min(1000, int(body.page_size, 300)));
   if (body.interval_minutes !== undefined) out.interval_minutes = Math.max(1, Math.min(1440, int(body.interval_minutes, 15)));
   if (body.auto_link !== undefined) out.auto_link = bool(body.auto_link);
+  if (body.only_recognized !== undefined) out.only_recognized = bool(body.only_recognized);
   if (body.reactivate !== undefined) out.reactivate = bool(body.reactivate);
   if (body.match_by !== undefined) {
     out.match_by = strList(body.match_by).filter((m) => ['document', 'email', 'phone', 'username'].includes(m));
@@ -205,6 +207,14 @@ router.get('/billing/external-clients', async (req, res) => {
     })),
     total, page, limit,
   });
+});
+
+/** Compara las cuentas del panel con los clientes de la plataforma: de quién es cada una y cuáles sobran. */
+router.post('/billing/compare', async (_req, res) => res.json(await compararConPlataforma()));
+router.post('/billing/compare/link', async (req, res) => {
+  const result = await unirComparados(req.body?.items);
+  await logAction(req.admin, 'billing.compare_link', 'integration', null, result);
+  res.json(result);
 });
 
 /** Resumen para la vinculación en lote: cuántos hay sin vincular por estado y los planes disponibles. */

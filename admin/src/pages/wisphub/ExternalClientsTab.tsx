@@ -223,7 +223,7 @@ export function ExternalClientsTab({ overview, onChanged }: { overview: BillingO
             render: (c) =>
               c.user_id !== null ? (
                 <div className="cell-main">
-                  <Link className="link strong" to={`/clientes?search=${encodeURIComponent(c.iptv_username ?? '')}`}>
+                  <Link className="link strong" to={`/clientes/${c.user_id}`}>
                     {c.iptv_username}
                   </Link>
                   <span className="row-inline">
@@ -371,7 +371,7 @@ function LinkSummary({
             disabled={noneLeft}
             title={summary && unlinked === 0 ? 'Todos los clientes ya están vinculados' : undefined}
           >
-            <RefreshCw size={16} /> Sincronizar todos
+            <RefreshCw size={16} /> Sincronizar
           </button>
           <button type="button" className="btn btn-secondary" onClick={onWizard} disabled={noneLeft}>
             <ListChecks size={16} /> Vincular en lote…

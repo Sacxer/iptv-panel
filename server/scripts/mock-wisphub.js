@@ -5,11 +5,11 @@ import http from 'node:http';
 
 const port = Number(process.argv[2] || 4010);
 const clientes = [
-  { id_servicio: 101, usuario: 'carlos.gomez', nombre: 'Carlos Gómez', cedula: '1010101010', email: 'carlos@demo.co', telefono: '3001234567', estado: 'Activo', plan_internet: { nombre: 'Fibra 200 + TV' } },
-  { id_servicio: 102, usuario: 'maria.lopez', nombre: 'María López', cedula: '2020202020', email: 'maria@demo.co', telefono: '3017654321', estado: 'Suspendido', plan_internet: { nombre: 'Fibra 100 + TV' } },
-  { id_servicio: 103, usuario: 'jperez', nombre: 'Juan Pérez', cedula: '3030303030', email: 'juan@demo.co', telefono: '3029998877', estado: 'Activo', plan_internet: { nombre: 'TV Básico' } },
-  { id_servicio: 104, usuario: 'luisa.r', nombre: 'Luisa Rincón', cedula: '4040404040', email: 'luisa@demo.co', telefono: '3041112233', estado: 'Cancelado', plan_internet: { nombre: 'Internet 50' } },
-  { id_servicio: 105, usuario: 'pedro.s', nombre: 'Pedro Suárez', cedula: '5050505050', email: 'pedro@demo.co', telefono: '3054445566', estado: 'Activo', plan_internet: { nombre: 'Fibra 300 + TV' } },
+  { id_servicio: 101, usuario: 'carlos.gomez', nombre: 'Carlos Gómez', cedula: '1010101010', email: 'carlos@demo.co', telefono: '3001234567', estado: 'Activo', ip: '172.16.140.10', direccion: 'Calle 5 # 3-21', plan_internet: { nombre: 'Fibra 200 + TV' } },
+  { id_servicio: 102, usuario: 'maria.lopez', nombre: 'María López', cedula: '2020202020', email: 'maria@demo.co', telefono: '3017654321', estado: 'Suspendido', ip: '172.16.140.11', direccion: 'Carrera 8 # 12-40', plan_internet: { nombre: 'Fibra 100 + TV' } },
+  { id_servicio: 103, usuario: 'jperez', nombre: 'Juan Pérez', cedula: '3030303030', email: 'juan@demo.co', telefono: '3029998877', estado: 'Activo', ip: '172.16.140.12', direccion: 'Vereda La Unión', plan_internet: { nombre: 'TV Básico' } },
+  { id_servicio: 104, usuario: 'luisa.r', nombre: 'Luisa Rincón', cedula: '4040404040', email: 'luisa@demo.co', telefono: '3041112233', estado: 'Cancelado', ip: '172.16.140.13', direccion: 'Calle 9 # 1-02', plan_internet: { nombre: 'Internet 50' } },
+  { id_servicio: 105, usuario: 'pedro.s', nombre: 'Pedro Suárez', cedula: '5050505050', email: 'pedro@demo.co', telefono: '3054445566', estado: 'Activo', ip: '172.16.140.14', direccion: 'Barrio Centro', plan_internet: { nombre: 'Fibra 300 + TV' } },
 ];
 
 http.createServer((req, res) => {

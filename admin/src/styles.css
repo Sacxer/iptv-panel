@@ -1654,3 +1654,14 @@ input[type='datetime-local'].input { color-scheme: inherit; }
   .stat-grid-compact .stat-value { font-size: 18px; }
   .col-message { min-width: 220px; }
 }
+
+/* ---------- Ficha del cliente ---------- */
+.client-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.client-grid .card + .card { margin-top: 0; }
+.client-grid .detail-grid { grid-template-columns: minmax(0, 1fr); }
+.client-actions { display: flex; flex-direction: column; gap: 8px; }
+.client-actions .btn { justify-content: flex-start; }
+.compare-grid .stat-card { text-align: left; }
+.compare-grid .stat-card.is-active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+
+.client-device { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }

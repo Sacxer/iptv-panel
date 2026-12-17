@@ -137,7 +137,7 @@ export function DecoPrepareFields({
   );
 }
 
-export function DecoPrepareModal({ agentId, onClose, onSent }: { agentId: number | null; onClose: () => void; onSent: () => void }) {
+export function DecoPrepareModal({ agentId, user = null, onClose, onSent }: { agentId: number | null; user?: DecoPrepareValue['user']; onClose: () => void; onSent: () => void }) {
   const toast = useToast();
   const detail = useAsync(async () => (agentId === null ? null : api.decos.get(agentId)), [agentId]);
   const [value, setValue] = useState<DecoPrepareValue>(PREPARE_INICIAL);
@@ -145,8 +145,8 @@ export function DecoPrepareModal({ agentId, onClose, onSent }: { agentId: number
   const a = detail.data && detail.data.id === agentId ? detail.data : null;
 
   useEffect(() => {
-    if (a) setValue({ ...PREPARE_INICIAL, remove: marcadasDeFabrica(a.removable) });
-  }, [a]);
+    if (a) setValue({ ...PREPARE_INICIAL, remove: marcadasDeFabrica(a.removable), user });
+  }, [a]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const enviar = async () => {
     if (agentId === null) return;

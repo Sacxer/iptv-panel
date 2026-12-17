@@ -7,9 +7,10 @@ import { serializeUser, serializeUsers } from '../../lib/serialize.js';
 import { getSettings } from '../../lib/settings.js';
 import { deleteAutoDevicesOf } from '../../services/devices.js';
 import { publicBaseUrl } from '../../services/network.js';
+import { ipsDeCliente, loQueVe } from '../../services/historialCliente.js';
 import { crearCodigo, listarCodigos, revocarCodigo } from '../../services/activacion.js';
 import {
-  HttpError, addDuration, bool, chunk, idList, int, now, oneOf, paging, randomString,
+  HttpError, addDuration, bool, chunk, idList, int, now, oneOf, paging, parseJson, randomString,
 } from '../../lib/util.js';
 
 const router = Router();
@@ -298,6 +299,45 @@ router.get('/:id/connections', async (req, res) => {
     .select('connections.*', 'streams.name as stream_name')
     .orderBy('connections.started_at', 'desc');
   res.json(rows.map((c) => ({ ...c, username: user.username })));
+});
+
+/** Lo que muestra la página del cliente además de sus datos: plataforma, IP conocidas y equipos con agente. */
+router.get('/:id/profile', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const services = await db('external_clients').where({ user_id: user.id }).orderBy('id');
+  const agents = isReseller(req) ? [] : await db('deco_agents')
+    .whereIn('device_id', db('devices').where((w) => w.where('user_id', user.id).orWhere('last_user_id', user.id)).select('id'))
+    .select('id', 'device_id', 'last_seen_at');
+  res.json({
+    user: await serializeUser(user),
+    services: services.map((s) => ({
+      external_id: s.external_id, name: s.name || '', document_id: s.document_id || '', phone: s.phone || '', plan: s.plan || '',
+      status: s.status || '', ip: s.ip || '', address: s.address || '', synced_at: Number(s.synced_at),
+    })),
+    ips: await ipsDeCliente(user.id),
+    agents: agents.map((a) => ({ id: a.id, device_id: a.device_id, last_seen_at: a.last_seen_at ? Number(a.last_seen_at) : null })),
+  });
+});
+
+/** Canales que más abre. */
+router.get('/:id/views', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const days = Math.max(1, Math.min(90, int(req.query.days, 30)));
+  res.json({ days, items: await loQueVe(user.id, { dias: days }) });
+});
+
+/** Qué se ha hecho en el panel con este cliente (también en acciones en lote). */
+router.get('/:id/logs', async (req, res) => {
+  const user = await loadUser(req, req.params.id);
+  const id = String(user.id);
+  const propias = await db('logs').where({ entity: 'user', entity_id: id }).orderBy('id', 'desc').limit(100);
+  const lotes = (await db('logs').where('action', 'like', 'user.bulk.%').orderBy('id', 'desc').limit(300))
+    .filter((l) => (parseJson(l.details, {})?.ids || []).map(String).includes(id));
+  res.json([...propias, ...lotes].sort((a, b) => b.id - a.id).slice(0, 100).map((l) => ({
+    id: l.id, admin_username: l.admin_username, action: l.action, entity: l.entity, entity_id: l.entity_id,
+    details: l.action.startsWith('user.bulk.') ? JSON.stringify({ reason: parseJson(l.details, {})?.reason }) : l.details,
+    created_at: Number(l.created_at),
+  })));
 });
 
 router.get('/:id/m3u-url', async (req, res) => {

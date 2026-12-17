@@ -248,6 +248,9 @@ en `get.php`, `xmltv.php` devuelve una guía vacía si no incluye `live`, y las 
 - `POST /users/{id}/extend` `{"amount":1,"unit":"days|months"}` → Usuario (extiende desde max(ahora, exp_date))
 - `POST /users/bulk` `{"ids":[1,2],"action":"enable|disable|suspend|reactivate|delete|extend|set_packages|set_content","reason?","amount?","unit?","package_ids?","content_sections?"}` → `{"affected":2}`
 - `GET /users/{id}/connections` → lista de Conexión
+- `GET /users/{id}/profile` → `{"user":Usuario,"services":[…servicios de WispHub…],"ips":[{"ip","first_seen_at","last_seen_at"}],"agents":[…]}`
+- `GET /users/{id}/views?days=30` → canales que más abre: `{"days":30,"items":[{"stream_id","name","type","views","last_at"}]}`
+- `GET /users/{id}/logs` → últimas 100 acciones hechas sobre ese cliente (también en lote)
 - `GET /users/{id}/m3u-url` → `{"m3u_url":"http://…/get.php?…","xtream":{"server":"http://host:port","username":"…","password":"…"}}`
 
 ### Paquetes (bouquets)
@@ -476,6 +479,12 @@ Endpoints (`/api/admin/integrations/billing`):
 - `POST /integrations/billing/test` (acepta los campos de `config` **en la raíz del cuerpo** como borrador sin guardar) →
   `{"ok","total","sample":[{external_id,status,document_id,username,name,email,phone,plan}],"raw_keys":[…],
   "status_values":[{"value":"Suspendido","maps_to":"suspended"}],"missing_fields":[{"field","path"}]}`
+- `config.only_recognized` (por defecto `true`): la sincronización y `bulk-link` solo unen cuentas existentes y reconocidas
+  (cédula, correo, teléfono, usuario, número o IP); `create_missing` se ignora
+- `POST /integrations/billing/compare` → compara todas las cuentas con los clientes de la plataforma. Solo lee: refresca la
+  copia local, sin vincular ni cambiar estados. `items[].group`: `ok` | `repeated` | `cancelled` | `no_client` |
+  `never_used` | `review`; `items[].method`: `linked` | `document` | `code` | `ip`; `missing` = clientes sin cuenta
+- `POST /integrations/billing/compare/link` `{"items":[{"user_id":1,"external_id":"101"}]}` → `{"linked","named","skipped"}`
 - `POST /integrations/billing/sync` `{"dry_run": true|false}` → `{"id","status","trigger","stats":{fetched, linked_now,
   linked_total, suspended, disabled, reactivated, skipped_manual, unknown_status, unchanged, unlinked_external, applied},
   "changes":[{user_id, username, external_id, external_name, external_status, action, new_link?}]}`

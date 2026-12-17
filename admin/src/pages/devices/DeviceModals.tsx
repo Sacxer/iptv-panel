@@ -56,11 +56,14 @@ function emptyDevice(): DeviceInput {
 export function DeviceFormModal({
   open,
   device,
+  user = null,
   onClose,
   onSaved,
 }: {
   open: boolean;
   device: Device | null;
+  /** Cliente ya elegido (desde su ficha). */
+  user?: { id: number; username: string } | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -92,10 +95,10 @@ export function DeviceFormModal({
       });
       setClientLabel(device.username ? `${device.username}${device.client_name ? ` · ${device.client_name}` : ''}` : '');
     } else {
-      setForm(emptyDevice());
-      setClientLabel('');
+      setForm({ ...emptyDevice(), ...(user ? { user_id: user.id, inventory_status: 'assigned' as const } : {}) });
+      setClientLabel(user?.username ?? '');
     }
-  }, [open, device]);
+  }, [open, device, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof DeviceInput>(k: K, v: DeviceInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -475,7 +478,7 @@ export function DeviceDetailModal({
           <dl className="detail-grid">
             <DetailRow label="Cliente asignado">
               {d.user_id !== null ? (
-                <Link className="link" to={`/clientes?search=${encodeURIComponent(d.username ?? '')}`} onClick={onClose}>
+                <Link className="link" to={`/clientes/${d.user_id}`} onClick={onClose}>
                   {d.username}
                   {d.client_name ? ` · ${d.client_name}` : ''}
                 </Link>

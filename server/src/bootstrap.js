@@ -17,6 +17,7 @@ import { startUpdatesScheduler } from './services/githubUpdates.js';
 import { markOfflineServers } from './services/nodes.js';
 import { startHealthMonitor } from './services/streamHealth.js';
 import { startWarmKeeper } from './services/encendidos.js';
+import { purgarHistorial } from './services/historialCliente.js';
 import { purgarVistas } from './services/popularidad.js';
 import { startMetricsSampler } from './services/systemMetrics.js';
 import { markInterruptedJobs } from './services/xtreamMigrator.js';
@@ -53,7 +54,7 @@ export async function bootstrap({ quiet = false } = {}) {
     purgeStaleConnections().catch(() => {});
     markOfflineServers().catch(() => {});
   }, 30_000);
-  const limpieza = setInterval(() => purgarVistas().catch(() => {}), 6 * 3600_000);
+  const limpieza = setInterval(() => Promise.all([purgarVistas(), purgarHistorial()]).catch(() => {}), 6 * 3600_000);
   limpieza.unref();
   timer.unref();
   const stops = [startDeviceMonitor(), startMetricsSampler(), startHealthMonitor(), startBillingScheduler(), startReminderScheduler(), startAstraScheduler(), startEpgScheduler(), startBackupScheduler(), startIpFollow(), startWarmKeeper(),

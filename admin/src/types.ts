@@ -84,6 +84,61 @@ export interface User {
   updated_at: number;
 }
 
+/** Página del cliente: sus servicios en WispHub, desde dónde se conecta y qué equipos tienen agente. */
+export interface UserProfile {
+  user: User;
+  services: {
+    external_id: string; name: string; document_id: string; phone: string; plan: string; status: string;
+    ip: string; address: string; synced_at: number;
+  }[];
+  ips: { ip: string; first_seen_at: number; last_seen_at: number }[];
+  agents: { id: number; device_id: number; last_seen_at: number | null }[];
+}
+
+export interface UserViews {
+  days: number;
+  items: { stream_id: number; name: string; type: string | null; views: number; last_at: number }[];
+}
+
+export type CompareGroup = 'ok' | 'repeated' | 'cancelled' | 'no_client' | 'never_used' | 'review';
+
+export interface CompareClient {
+  external_id: string;
+  name: string;
+  document_id: string;
+  plan: string;
+  status: string;
+  status_mapped: MappedStatus;
+  ip: string;
+}
+
+export interface CompareItem {
+  user_id: number;
+  username: string;
+  full_name: string;
+  status: UserStatus;
+  last_seen_at: number | null;
+  ip: string | null;
+  group: CompareGroup;
+  method: 'linked' | 'document' | 'code' | 'ip' | null;
+  note: string;
+  linked: boolean;
+  client: CompareClient | null;
+}
+
+/** Cuentas del panel comparadas con los clientes de WispHub. */
+export interface CompareResult {
+  compared_at: number;
+  accounts: number;
+  clients: number;
+  clients_active: number;
+  clients_with_ip: number;
+  username_field: { field: string; matches: number; checked: number; agree: number } | null;
+  summary: Record<CompareGroup, number>;
+  items: CompareItem[];
+  missing: CompareClient[];
+}
+
 export interface UserInput {
   username?: string;
   password?: string;
@@ -1624,6 +1679,8 @@ export interface BillingConfig {
   status_map: { free?: string[]; active: string[]; suspended: string[]; disabled: string[] };
   match_by: BillingMatchBy[];
   auto_link: boolean;
+  /** Sincronizar solo las cuentas reconocidas, sin crear nuevas. */
+  only_recognized?: boolean;
   reactivate: boolean;
   interval_minutes: number;
   suspension_reason: string;

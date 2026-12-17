@@ -7,6 +7,7 @@ import {
   HttpError, addDuration, bool, idList, int, now, oneOf, randomString,
 } from '../lib/util.js';
 import { mapStatus, representativeService } from './billingSync.js';
+import { completarDatos, reconocidosSinUnir } from './compararClientes.js';
 
 const normalizeText = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 const digits = (v) => String(v ?? '').replace(/\D/g, '');
@@ -40,7 +41,7 @@ async function buildUserIndex(provider) {
       if (key) index[m].set(key, index[m].has(key) ? null : u);
     }
   }
-  return { index, byExternalId, used: new Set() };
+  return { index, byExternalId, used: new Set(), byId: new Map(users.map((u) => [u.id, u])), linked };
 }
 
 function findMatch(ext, methods, idx) {
@@ -57,6 +58,8 @@ function findMatch(ext, methods, idx) {
     }
     if (m === 'document' || !idx.used.has(user.id)) return { user, method: m };
   }
+  const r = idx.recognized.get(ext.id); // por la IP o por su número, sin dudas
+  if (r && !idx.used.has(r.user_id) && !idx.linked.has(r.user_id)) return { user: idx.byId.get(r.user_id), method: r.method };
   return { user: null, ambiguous };
 }
 
@@ -118,7 +121,8 @@ export async function bulkLink(options = {}, admin = null) {
   const status = oneOf(options.status || 'all', ['all', 'free', 'active', 'suspended', 'disabled', 'unknown'], 'status');
   const methods = (Array.isArray(options.match_by) ? options.match_by : config.match_by || []).filter((m) => MATCH_METHODS.includes(m));
   const dryRun = bool(options.dry_run);
-  const createMissing = bool(options.create_missing);
+  // Con «solo clientes reconocidos» nunca se crean cuentas, aunque se pida.
+  const createMissing = bool(options.create_missing) && !bool(config.only_recognized);
   const applyStatus = bool(options.apply_status);
   const create = options.create || {};
   // Por defecto usuario y contraseña = cédula (solo dígitos).
@@ -148,7 +152,7 @@ export async function bulkLink(options = {}, admin = null) {
     rows = rows.filter((r) => normalizeText(r.plan).includes(needle));
   }
 
-  const idx = await buildUserIndex(provider);
+  const idx = { ...(await buildUserIndex(provider)), recognized: await reconocidosSinUnir(config) };
   const plannedUsernames = new Set();
   const t = now();
   const reason = config.suspension_reason || 'Servicio suspendido por falta de pago';
@@ -192,7 +196,7 @@ export async function bulkLink(options = {}, admin = null) {
         summary.linked++;
         if (!dryRun) {
           await trx('external_clients').where({ id: ext.id }).update({ user_id: userId, link_method: match.method === 'external_id' ? 'manual' : match.method });
-          await trx('users').where({ id: userId }).whereNull('external_id').update({ external_id: ext.external_id, updated_at: t });
+          await completarDatos(trx, userId, ext);
         }
         track(`u${userId}`, { userId, user: match.user, username: match.user.username }, ext, item);
       } else if (createMissing) {

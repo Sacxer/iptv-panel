@@ -366,6 +366,7 @@ export function StatCard({
   icon,
   tone = 'blue',
   hint,
+  active = false,
   onClick,
 }: {
   label: string;
@@ -373,6 +374,8 @@ export function StatCard({
   icon?: ReactNode;
   tone?: Tone;
   hint?: ReactNode;
+  /** Elegida, cuando las tarjetas sirven para cambiar de lista. */
+  active?: boolean;
   onClick?: () => void;
 }) {
   const content = (
@@ -386,7 +389,7 @@ export function StatCard({
     </>
   );
   return onClick ? (
-    <button type="button" className="stat-card stat-clickable" onClick={onClick}>
+    <button type="button" className={`stat-card stat-clickable ${active ? 'is-active' : ''}`} onClick={onClick}>
       {content}
     </button>
   ) : (

@@ -10,6 +10,7 @@ import { bool, now, parseJson } from '../lib/util.js';
 import { normalizeMac } from '../lib/deviceDetect.js';
 import { recordDeviceSeen } from './devices.js';
 import { serveFromRelay } from './relay.js';
+import { anotarConexion } from './historialCliente.js';
 import { anotarVista } from './popularidad.js';
 import {
   effectiveMode, pickServer, queueKill, signNodeToken,
@@ -149,6 +150,7 @@ export async function serveStream(req, res, { kind, username, password, streamId
       });
     }
     await db('users').where({ id: user.id }).update({ last_seen_at: t, last_ip: ip });
+    anotarConexion({ userId: user.id, streamId: stream.id, ip, nueva: !same || same.stream_id !== stream.id });
   }
 
   // 3) Entregar.

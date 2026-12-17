@@ -83,6 +83,7 @@ export const DEFAULT_SETTINGS = {
     status_map: { free: ['Gratis'], active: ['Activo'], suspended: ['Suspendido', 'Cortado'], disabled: ['Cancelado', 'Retirado'] },
     match_by: ['document', 'email', 'phone', 'username'],
     auto_link: true,
+    only_recognized: true, // sincronizar solo las cuentas que ya existen y se reconocen; no crear ninguna
     reactivate: true,
     interval_minutes: 15,
     suspension_reason: 'Servicio suspendido por falta de pago',
