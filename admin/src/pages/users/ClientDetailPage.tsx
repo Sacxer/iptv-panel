@@ -19,6 +19,7 @@ import type { Device, LogEntry, User, UserProfile, UserViews } from '../../types
 import { formatDate, formatDateTime, formatNumber, logDetails, relativeExpiry, timeAgo, truncate } from '../../utils/format';
 import { contentSectionsText, DEVICE_OWNERSHIP, DEVICE_TYPE_LABEL, LOG_ACTION_LABEL } from '../../utils/labels';
 import { AddDeviceModal, DeviceAccessModal } from '../devices/AddDeviceModal';
+import { LugarEquipo } from '../devices/LugarEquipo';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from '../devices/DeviceModals';
 import { DecoPrepareModal } from '../devices/DecoPrepare';
 import { actionTone } from '../LogsPage';
@@ -394,6 +395,7 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
                     </Badge>
                   </span>
                   <span className="muted text-xs">{timeAgo(d.last_seen_at)}</span>
+                  {d.location && <span className="text-xs"><LugarEquipo location={d.location} /></span>}
                 </div>
               ),
             },
@@ -494,7 +496,7 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
       />
       <DeviceAccessModal device={acceso} canEdit={canEdit} onClose={() => setAcceso(null)} />
       <DeviceFormModal open={form !== null} device={form} onClose={() => setForm(null)} onSaved={cambio} />
-      <AssignDeviceModal device={asignar} onClose={() => setAsignar(null)} onSaved={cambio} />
+      <AssignDeviceModal device={asignar} onClose={() => setAsignar(null)} onSaved={cambio} onAccess={setAcceso} />
       <DecoPrepareModal agentId={preparar} user={user} onClose={() => setPreparar(null)} onSent={cambio} />
     </>
   );

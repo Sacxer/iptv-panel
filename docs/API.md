@@ -823,6 +823,17 @@ Endpoints (escritura solo admin; los revendedores ven los dispositivos de sus cl
 - `POST /devices/{id}/code` (admin) → otro código para ese dispositivo
 - `POST /api/client/activate` `{"by":"mac"}` con `X-Device-Mac` (sin credenciales): devuelve la cuenta si esa MAC se agregó con
   `connect_by: "mac"` y la petición llega desde una red privada; 404 si no está registrada, 403 desde internet
+- Orden `brand` (`POST /decos/commands` `{"type":"brand","agent_ids":[…]}`): la imagen de PTOVISION con los archivos del paquete del
+  técnico de cada modelo (`/decos/packages/{p281|tvn01}`). Solo se crea para agentes cuyo modelo informado es `Sinergy Digital TV` o
+  `TVN 01`; los demás vuelven en `skipped: [{id,name,model}]` (400 si ninguno sirve). El script revisa `getprop` en el equipo antes de
+  bajar nada. También `POST /decos/{id}/prepare` `{"brand":true}` (400 sin mandar nada si el equipo es de otro modelo)
+- `POST /devices/{id}/transfer` (admin) `{"user_id":7,"send_account":true}` → `{"device","access","account":{"ok","command_id"|"error"}|null}`.
+  Pasa el equipo a otro cliente: con `m3u` cambia su contraseña propia y con `code` crea otro código; `send_account` manda la cuenta
+  nueva por el agente (si lo tiene). Cierra los avisos `new_tvbox`, `foreign_user` y `moved`
+- Cada dispositivo trae `location` (null si no hay IP): `{"kind":"casa|otra_casa|por_unir|red|fuera","ip","client":{"name","external_id","user_id","username"},"coords":{"lat","lng"}|null}`,
+  según la IP que tiene cada cliente en la plataforma de facturación, y `agent_id` (agente del control remoto, o null).
+  Cada 10 minutos se revisan los TV box, Smart TV y decodificadores vistos en las últimas 6 horas: en otra casa o fuera de la red
+  abren el aviso `moved`, que se cierra solo al volver
 - `POST /devices/{id}/assign` `{"user_id": 5 | null}` (asignar cierra alertas `new_tvbox` y `foreign_user`)
 - `POST /devices/check` → ejecuta ya la revisión de inactividad: `{"checked_at","inactive_found","alerts_created"}`
 - `GET /devices/ids?{mismos filtros del listado}` → `{"ids":[…],"total","truncated"}` (para "seleccionar todos los que coinciden", máx. 50 000)

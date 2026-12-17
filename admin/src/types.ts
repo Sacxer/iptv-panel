@@ -1277,6 +1277,21 @@ export type DeviceInventoryStatus = 'available' | 'assigned' | 'review' | 'retir
 export type DeviceActivity = 'xtream_api' | 'm3u' | 'stream' | 'app' | 'agent';
 /** Cómo se conecta un dispositivo agregado a mano. */
 export type ConnectBy = 'code' | 'm3u' | 'mac';
+
+/** Dónde está un equipo, según la red desde la que se conecta y las IP de WispHub. */
+export interface DeviceLocation {
+  kind: 'casa' | 'otra_casa' | 'por_unir' | 'red' | 'fuera';
+  ip: string;
+  client?: { name: string; external_id: string; user_id: number | null; username: string | null };
+  coords?: { lat: number; lng: number } | null;
+}
+
+export interface DeviceTransferResult {
+  device: Device;
+  access: DeviceAccess | null;
+  /** Si se pidió poner la cuenta nueva en el TV box por el agente. */
+  account: { ok: boolean; command_id?: number | null; error?: string } | null;
+}
 export type DeviceSource = 'auto' | 'manual';
 
 export type AgentInstallState = '' | 'pending' | 'running' | 'done' | 'failed';
@@ -1319,6 +1334,9 @@ export interface Device {
   online: boolean;
   inactive: boolean;
   open_alerts: number;
+  location: DeviceLocation | null;
+  /** Agente del control remoto de este equipo, si tiene. */
+  agent_id: number | null;
   created_at: number;
 }
 
@@ -1433,7 +1451,7 @@ export interface DeviceStats {
   };
 }
 
-export type DeviceAlertType = 'inactive' | 'new_tvbox' | 'foreign_user';
+export type DeviceAlertType = 'inactive' | 'new_tvbox' | 'foreign_user' | 'moved';
 export type DeviceAlertStatus = 'open' | 'resolved';
 
 export interface DeviceAlert {
@@ -2052,6 +2070,7 @@ export type DecoCommandType =
   | 'key'
   | 'update_agent'
   | 'optimize'
+  | 'brand'
   | 'install_app'
   | 'only_ours'
   | 'send_account'
@@ -2069,6 +2088,8 @@ export interface DecoPrepareInput {
   install_app: boolean;
   remove: string[];
   user_id: number | null;
+  /** Logo, video de arranque, fondo y optimización de PTOVISION (solo Sinergy p281 y TVN 01). */
+  brand?: boolean;
   /** Con varios equipos: la cuenta de cada uno, por dirección. */
   accounts?: Record<string, number>;
 }
@@ -2165,6 +2186,8 @@ export interface DecoAdbDevice {
   removable?: DecoRemovableApp[];
   /** Clientes vistos en esa dirección (solo al buscar en todos los clientes). */
   users?: DecoAdbClient[];
+  /** Clientes de WispHub con esa IP (pueden no tener cuenta). */
+  wisphub?: { name: string; external_id: string }[];
   /** El cliente, si en esa dirección hay uno solo y estuvo hace poco. */
   user?: { id: number; username: string } | null;
 }
@@ -2189,7 +2212,7 @@ export interface DecoAdbSearch {
   /** Direcciones de fuera de la red del operador, que no se prueban. */
   skipped: number;
   devices: DecoAdbDevice[];
-  unreachable: { ip: string; users: DecoAdbClient[] }[];
+  unreachable: { ip: string; users: DecoAdbClient[]; wisphub?: { name: string; external_id: string }[] }[];
 }
 
 export interface DecoAdbScan {
@@ -2227,6 +2250,8 @@ export interface DecoCommandsResult {
   batch: string | null;
   created: number;
   blocked: number;
+  /** Equipos que no recibieron la orden por ser de otro modelo (imagen de PTOVISION). */
+  skipped?: { id: number; name: string; model: string | null }[];
   commands: DecoCommand[];
 }
 

@@ -9,6 +9,7 @@ import { now, randomString } from './lib/util.js';
 import { markInterruptedBackups, startBackupScheduler } from './services/backup.js';
 import { startBillingScheduler } from './services/billingSync.js';
 import { startDeviceMonitor } from './services/devices.js';
+import { startLugares } from './services/ubicacion.js';
 import { startReminderScheduler } from './services/reminders.js';
 import { startAstraScheduler } from './services/astra.js';
 import { startEpgScheduler } from './services/epg.js';
@@ -57,7 +58,7 @@ export async function bootstrap({ quiet = false } = {}) {
   const limpieza = setInterval(() => Promise.all([purgarVistas(), purgarHistorial()]).catch(() => {}), 6 * 3600_000);
   limpieza.unref();
   timer.unref();
-  const stops = [startDeviceMonitor(), startMetricsSampler(), startHealthMonitor(), startBillingScheduler(), startReminderScheduler(), startAstraScheduler(), startEpgScheduler(), startBackupScheduler(), startIpFollow(), startWarmKeeper(),
+  const stops = [startDeviceMonitor(), startLugares(), startMetricsSampler(), startHealthMonitor(), startBillingScheduler(), startReminderScheduler(), startAstraScheduler(), startEpgScheduler(), startBackupScheduler(), startIpFollow(), startWarmKeeper(),
     ...(process.env.UPDATES_CHECK === 'false' ? [] : [startUpdatesScheduler()])];
   return () => {
     clearInterval(timer);

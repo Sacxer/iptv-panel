@@ -5,6 +5,25 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.14.1 · 2026-12-17
+
+- **Dónde está cada TV box.** No tienen GPS, pero el panel sabe desde qué IP se conectan y WispHub dice de qué casa es
+  cada IP. En Dispositivos y en la ficha del cliente sale si el equipo está **en la casa del cliente**, **en la casa de
+  otro cliente** (con enlace al mapa si WispHub tiene las coordenadas de esa casa) o **fuera de su red**.
+- **Aviso «Cambió de casa»** cuando un TV box, Smart TV o decodificador aparece en otra casa o fuera de la red. Se cierra
+  solo cuando vuelve. Los celulares y tabletas no avisan, porque se mueven todo el tiempo.
+- **Cambiar de cliente.** Para pasar el TV box de un cliente que se retiró a otro: lo del cliente anterior deja de servir
+  (su lista cambia de contraseña, o se crea un código nuevo), y si el equipo tiene el agente se le pone la cuenta nueva
+  sin ir a la casa.
+- **Optimizar y poner la imagen de PTOVISION por la red**, sin ir a la casa: lo mismo que el .bat del técnico (logo y video
+  de arranque, fondo del menú, YouTube para TV y la optimización en cada encendido). Está en *Control remoto*, al preparar
+  un equipo y en *Buscar TV box*. **Solo en Sinergy p281 y TVN 01**: el panel revisa el modelo antes de enviar y a los
+  demás no les manda nada; el equipo lo vuelve a revisar antes de bajar los archivos, y el logo solo se cambia si encuentra
+  el de fábrica. Usa el paquete del técnico de ese modelo subido en *Paquetes*.
+- **Buscar TV box** también revisa las casas de los clientes de WispHub por la IP que tienen allá, aunque nunca hayan puesto
+  una cuenta. Si el cliente está unido a una cuenta, el TV box encontrado queda en Dispositivos con su dueño.
+- Los clientes de WispHub que no tienen cuenta salen con su nombre y la marca «WispHub, sin cuenta».
+
 ## 1.14.0 · 2026-12-16
 
 - **Agregar un dispositivo eligiendo cómo se conecta**, desde la ficha del cliente o desde *Dispositivos*:

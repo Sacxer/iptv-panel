@@ -51,6 +51,7 @@ import type {
   ConnectBy,
   Device,
   DeviceAccess,
+  DeviceTransferResult,
   DeviceAlert,
   DeviceAlertStatus,
   DeviceAlertType,
@@ -498,6 +499,9 @@ export const api = {
     update: (id: number, input: Partial<DeviceInput>) => put<Device>(`/devices/${id}`, input),
     remove: (id: number) => del(`/devices/${id}`),
     assign: (id: number, userId: number | null) => post<Device>(`/devices/${id}/assign`, { user_id: userId }),
+    // Pasarlo a otro cliente: lo del anterior deja de servir; con el agente se le pone la cuenta nueva.
+    transfer: (id: number, userId: number, sendAccount: boolean) =>
+      post<DeviceTransferResult>(`/devices/${id}/transfer`, { user_id: userId, send_account: sendAccount }),
     // Instalar el agente de control remoto a través de la app del equipo (sin ADB).
     agentInstall: (id: number) => post<Device>(`/devices/${id}/agent-install`),
     agentInstallCancel: (id: number) => del<Device>(`/devices/${id}/agent-install`),

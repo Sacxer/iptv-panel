@@ -158,6 +158,7 @@ export const DEVICE_ALERT: Record<DeviceAlertType, { label: string; tone: Tone }
   inactive: { label: 'Inactividad', tone: 'amber' },
   new_tvbox: { label: 'TV Box nuevo', tone: 'blue' },
   foreign_user: { label: 'Usado por otro cliente', tone: 'red' },
+  moved: { label: 'Cambió de casa', tone: 'red' },
 };
 
 // ---------- Mensajes / recordatorios ----------

@@ -5,13 +5,14 @@ import { adminOnly, isReseller } from '../../lib/auth.js';
 import { DEVICE_TYPES } from '../../lib/deviceDetect.js';
 import { logAction } from '../../lib/log.js';
 import { getSettings } from '../../lib/settings.js';
-import { accesoDe } from '../../services/accesoEquipo.js';
+import { accesoDe, pasarACliente } from '../../services/accesoEquipo.js';
 import { crearCodigo } from '../../services/activacion.js';
 import { cancelInstall, queueInstall } from '../../services/agentInstall.js';
 import {
   HttpError, bool, int, now, oneOf, paging,
 } from '../../lib/util.js';
 import { publicBaseUrl } from '../../services/network.js';
+import { lugares } from '../../services/ubicacion.js';
 import {
   TYPE_LABEL, findDuplicateGroups, lastDeviceCheck, mergeDevices, orphanDevicesQuery, runInactivityCheck,
 } from '../../services/devices.js';
@@ -40,6 +41,9 @@ async function serializeDevices(rows) {
   const alerts = await db('device_alerts').whereIn('device_id', rows.map((d) => d.id)).where('status', 'open')
     .groupBy('device_id').select('device_id').count({ c: '*' });
   const alertMap = new Map(alerts.map((a) => [a.device_id, Number(a.c)]));
+  const donde = await lugares(rows).catch(() => new Map());
+  const agentes = new Map((await db('deco_agents').whereIn('device_id', rows.map((d) => d.id)).where('enabled', true)
+    .select('id', 'device_id')).map((a) => [a.device_id, a.id]));
 
   return rows.map((d) => {
     const lastSeen = intOrNull(d.last_seen_at);
@@ -84,6 +88,8 @@ async function serializeDevices(rows) {
       inactive: d.inventory_status !== 'retired' && d.inventory_status !== 'available'
         && Number(lastSeen ?? d.created_at) < inactiveSince,
       open_alerts: alertMap.get(d.id) || 0,
+      location: donde.get(d.id) ?? null,
+      agent_id: agentes.get(d.id) ?? null,
       created_at: Number(d.created_at),
     };
   });
@@ -412,11 +418,25 @@ router.post('/devices/:id/assign', adminOnly, async (req, res) => {
   const fields = await deviceFields({ user_id: req.body?.user_id ?? null }, device);
   await db('devices').where({ id: device.id }).update({ ...fields, updated_at: now() });
   if (fields.user_id) {
-    await db('device_alerts').where({ device_id: device.id, status: 'open' }).whereIn('type', ['new_tvbox', 'foreign_user'])
+    await db('device_alerts').where({ device_id: device.id, status: 'open' }).whereIn('type', ['new_tvbox', 'foreign_user', 'moved'])
       .update({ status: 'resolved', resolution: 'Dispositivo asignado', resolved_by: req.admin.id, resolved_at: now() });
   }
   await logAction(req.admin, fields.user_id ? 'device.assign' : 'device.unassign', 'device', device.id, { user_id: fields.user_id });
   res.json((await serializeDevices([await db('devices').where({ id: device.id }).first()]))[0]);
+});
+
+/** Pasa el equipo a otro cliente: lo del anterior deja de servir y, si se pide, se le pone la cuenta nueva. */
+router.post('/devices/:id/transfer', adminOnly, async (req, res) => {
+  const device = await loadDevice(req, req.params.id);
+  const user = await db('users').where({ id: int(req.body?.user_id, 0) }).first();
+  if (!user) throw new HttpError(400, 'Elija el cliente que va a recibir el equipo');
+  if (isReseller(req) && user.owner_id !== req.admin.id) throw new HttpError(403, 'Ese cliente no es suyo');
+  const r = await pasarACliente({ device, user, admin: req.admin, ponerCuenta: bool(req.body?.send_account) });
+  res.json({
+    device: (await serializeDevices([r.device]))[0],
+    access: r.device.connect_by ? await accesoDe(r.device, await publicBaseUrl(req)) : null,
+    account: r.cuenta,
+  });
 });
 
 /* Instalar el agente del control remoto a través de la app del equipo (sin ADB: el equipo lo descarga). */

@@ -7,7 +7,7 @@ import { Modal } from '../../components/Modal';
 import { DeviceIcon, notifyDevicesChanged } from '../../components/DeviceIcon';
 import { UserSearchSelect } from '../../components/UserSearchSelect';
 import { useToast } from '../../components/Toast';
-import { Alert, Badge, CopyButton, EmptyState, ErrorState, FormField, PageLoader, Select, Spinner } from '../../components/ui';
+import { Alert, Badge, Checkbox, CopyButton, EmptyState, ErrorState, FormField, PageLoader, Select, Spinner } from '../../components/ui';
 import type {
   Device,
   DeviceAlert,
@@ -26,6 +26,7 @@ import {
   DEVICE_TYPE_LABEL,
 } from '../../utils/labels';
 import { AlertTypeIcon } from './AlertTypeIcon';
+import { LugarEquipo } from './LugarEquipo';
 
 const TYPE_OPTIONS = (Object.keys(DEVICE_TYPE_LABEL) as DeviceType[]).map((t) => ({ value: t, label: DEVICE_TYPE_LABEL[t] }));
 const OWNERSHIP_OPTIONS = (Object.keys(DEVICE_OWNERSHIP) as DeviceOwnership[]).map((o) => ({ value: o, label: DEVICE_OWNERSHIP[o].label }));
@@ -227,10 +228,19 @@ export function DeviceFormModal({
 
 // ---------- Asignar a cliente ----------
 
-export function AssignDeviceModal({ device, onClose, onSaved }: { device: Device | null; onClose: () => void; onSaved: () => void }) {
+export function AssignDeviceModal({ device, onClose, onSaved, onAccess }: {
+  device: Device | null;
+  onClose: () => void;
+  onSaved: () => void;
+  /** Tras pasarlo a otro cliente, para mostrar su lista o su código nuevos. */
+  onAccess?: (d: Device) => void;
+}) {
   const toast = useToast();
   const [userId, setUserId] = useState<number | null>(null);
   const [label, setLabel] = useState('');
+  const [ponerCuenta, setPonerCuenta] = useState(true);
+  // Si ya tiene dueño, es pasarlo a otro cliente (p. ej. el de uno que se retiró).
+  const cambiar = device?.user_id !== null && device?.user_id !== undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -246,8 +256,16 @@ export function AssignDeviceModal({ device, onClose, onSaved }: { device: Device
     setBusy(true);
     setError(null);
     try {
-      await api.devices.assign(device.id, target);
-      toast.success(target === null ? 'Asignación quitada' : 'Dispositivo asignado');
+      if (cambiar && target !== null) {
+        const r = await api.devices.transfer(device.id, target, ponerCuenta && device.agent_id !== null);
+        toast.success(`Equipo pasado a ${r.device.username ?? 'otro cliente'}`);
+        if (r.account?.ok) toast.info('El TV box recibirá la cuenta nueva en cuanto el agente se reporte.');
+        if (r.account && !r.account.ok) toast.error(r.account.error ?? 'No se pudo poner la cuenta en el TV box');
+        if (r.access && (r.access.connect_by === 'm3u' || r.access.connect_by === 'code')) onAccess?.(r.device);
+      } else {
+        await api.devices.assign(device.id, target);
+        toast.success(target === null ? 'Asignación quitada' : 'Dispositivo asignado');
+      }
       notifyDevicesChanged();
       onSaved();
     } catch (e) {
@@ -260,7 +278,7 @@ export function AssignDeviceModal({ device, onClose, onSaved }: { device: Device
   return (
     <Modal
       open={device !== null}
-      title={`Asignar a cliente: ${device?.display_name ?? ''}`}
+      title={`${cambiar ? 'Cambiar de cliente' : 'Asignar a cliente'}: ${device?.display_name ?? ''}`}
       onClose={onClose}
       size="sm"
       dismissible={!busy}
@@ -281,13 +299,20 @@ export function AssignDeviceModal({ device, onClose, onSaved }: { device: Device
             disabled={busy || userId === null || userId === device?.user_id}
             onClick={() => void save(userId)}
           >
-            {busy && <Spinner size={14} />} Asignar
+            {busy && <Spinner size={14} />} {cambiar ? 'Cambiar' : 'Asignar'}
           </button>
         </>
       }
     >
       {error && <Alert tone="red">{error}</Alert>}
-      <p className="muted text-sm">Asignar el equipo cierra sus alertas de "TV Box nuevo" y "Usado por otro cliente".</p>
+      {cambiar ? (
+        <p className="muted text-sm">
+          Hoy es de <strong>{device?.username}</strong>. Al pasarlo, lo que tenía de ese cliente deja de servir
+          {device?.connect_by === 'm3u' ? ': su lista cambia de contraseña' : device?.connect_by === 'code' ? ': se crea un código nuevo' : ''}.
+        </p>
+      ) : (
+        <p className="muted text-sm">Asignar el equipo cierra sus alertas de "TV Box nuevo" y "Usado por otro cliente".</p>
+      )}
       <FormField label="Cliente">
         <UserSearchSelect
           userId={userId}
@@ -298,6 +323,17 @@ export function AssignDeviceModal({ device, onClose, onSaved }: { device: Device
           }}
         />
       </FormField>
+      {cambiar && device?.agent_id !== null && (
+        <Checkbox
+          checked={ponerCuenta}
+          onChange={setPonerCuenta}
+          label="Poner la cuenta del cliente nuevo en el TV box"
+          description="Por el agente, sin ir a la casa. Necesita PTOVISION instalada."
+        />
+      )}
+      {cambiar && device?.agent_id === null && (
+        <p className="muted text-sm">Este equipo no tiene el agente: la cuenta nueva hay que ponerla en el televisor.</p>
+      )}
     </Modal>
   );
 }
@@ -501,6 +537,9 @@ export function DeviceDetailModal({
             </DetailRow>
             <DetailRow label="Última IP">
               <span className="mono">{d.last_ip ?? '—'}</span>
+            </DetailRow>
+            <DetailRow label="Dónde está">
+              <LugarEquipo location={d.location} links />
             </DetailRow>
             <DetailRow label="MAC">
               <span className="mono">{d.mac || '—'}</span>

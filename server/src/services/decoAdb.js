@@ -12,12 +12,14 @@ import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { normalizeMac } from '../lib/deviceDetect.js';
 import { logAction } from '../lib/log.js';
+import { getSettings } from '../lib/settings.js';
 import { HttpError, int, now } from '../lib/util.js';
 import {
   agentConfText, checkPrepare, getSetup, prepareAgent, TVBOX_DIR, TVBOX_FILES,
 } from './decos.js';
 import { OWN_PACKAGE, removableApps, tipoDeDeco } from './decoPtovision.js';
 import { anotarEquipo } from './devices.js';
+import { mapStatus, refreshExternalClients } from './billingSync.js';
 
 export const ADB_PORT = 5555;
 const ADB = process.env.ADB_PATH || 'adb';
@@ -246,7 +248,26 @@ async function clientAddresses(t = now()) {
       users.push({ id: r.id, username: r.username, full_name: r.full_name || '', last_seen_at: Number(r.last_seen_at) });
     }
   }
-  return { addresses: [...porIp].map(([ip, users]) => ({ ip, users })), skipped: ajenas.size };
+  // También las casas de los clientes de WispHub, aunque nunca hayan puesto una cuenta: la IP la da WispHub.
+  const wisp = new Map();
+  const billing = (await getSettings()).billing_integration;
+  if (billing?.base_url && billing.api_key) {
+    await refreshExternalClients().catch((err) => console.error('Buscar TV box: no se pudo traer WispHub:', err.message));
+    const externos = await db('external_clients as e').leftJoin('users as u', 'u.id', 'e.user_id').whereNotNull('e.ip')
+      .select('e.ip', 'e.name', 'e.status', 'e.external_id', 'u.id', 'u.username', 'u.full_name');
+    for (const e of externos) {
+      if (mapStatus(e.status, billing) === 'disabled') continue; // retirados: ya no hay ONU
+      const ip = String(e.ip).trim().replace(/^::ffff:/i, '');
+      if (!redPropia(ip)) { ajenas.add(ip); continue; }
+      if (!porIp.has(ip)) porIp.set(ip, []);
+      if (!wisp.has(ip)) wisp.set(ip, []);
+      wisp.get(ip).push({ name: e.name || '', external_id: e.external_id });
+      const users = porIp.get(ip);
+      // La cuenta unida a ese cliente es de esa casa aunque no se haya conectado en días.
+      if (e.id && !users.some((u) => u.id === e.id)) users.push({ id: e.id, username: e.username, full_name: e.full_name || '', last_seen_at: null, wisphub: true });
+    }
+  }
+  return { addresses: [...porIp].map(([ip, users]) => ({ ip, users, wisphub: wisp.get(ip) || [] })), skipped: ajenas.size };
 }
 
 let busqueda = null; // la última búsqueda (solo corre una a la vez)
@@ -272,23 +293,24 @@ export async function startClientSearch(admin) {
 
   (async () => {
     const abiertos = [];
-    await pool(addresses, SCAN_CONCURRENCY / CLIENT_PORTS.length, async ({ ip, users }) => {
+    await pool(addresses, SCAN_CONCURRENCY / CLIENT_PORTS.length, async ({ ip, users, wisphub }) => {
       const puertos = await Promise.all(CLIENT_PORTS.map((port) => portOpen(ip, port)));
       const con = CLIENT_PORTS.filter((_, i) => puertos[i]);
-      for (const port of con) abiertos.push({ dir: comoSeEscribe({ ip, port, target: `${ip}:${port}` }), users });
-      if (!con.length) job.unreachable.push({ ip, users });
+      for (const port of con) abiertos.push({ dir: comoSeEscribe({ ip, port, target: `${ip}:${port}` }), users, wisphub });
+      if (!con.length) job.unreachable.push({ ip, users, wisphub });
       job.checked += 1;
       job.found = abiertos.length;
     });
-    await pool(abiertos, PROBE_CONCURRENCY, async ({ dir, users }) => {
+    await pool(abiertos, PROBE_CONCURRENCY, async ({ dir, users, wisphub }) => {
       const equipo = await probeDevice(dir);
       await adb(['disconnect', parseTarget(dir).target], { timeout: 10_000 });
       // La cuenta se propone sola únicamente si en esa dirección hay un solo cliente y estuvo hace poco.
-      const seguro = users.length === 1 && now() - users[0].last_seen_at < SAME_CLIENT_SECONDS;
+      // o si es la cuenta unida al cliente de WispHub que tiene esa IP.
+      const seguro = users.length === 1 && (users[0].wisphub || now() - users[0].last_seen_at < SAME_CLIENT_SECONDS);
       if (seguro && equipo.authorized) {
         await anotarEquipo(equipo, { ip: parseTarget(dir).ip, userId: users[0].id, llama: false }).catch(() => {});
       }
-      job.devices.push({ ...equipo, users, user: seguro ? { id: users[0].id, username: users[0].username } : null });
+      job.devices.push({ ...equipo, users, wisphub, user: seguro ? { id: users[0].id, username: users[0].username } : null });
     });
     await logAction(admin, 'deco.adb_search', 'deco', null, { clientes: job.total, equipos: job.devices.length }).catch(() => {});
   })().catch((err) => { job.error = err.message; }).finally(() => { job.finished_at = now(); });
@@ -432,4 +454,5 @@ export async function startInstall(admin, { ips = [], close_adb: closeAdb = fals
   return job;
 }
 
-export const TVBOX_AGENT_FILES = TVBOX_FILES;
+// Re-exportado (no copiado): decos.js y este archivo se importan mutuamente.
+export { TVBOX_FILES as TVBOX_AGENT_FILES } from './decos.js';

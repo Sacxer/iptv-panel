@@ -17,6 +17,7 @@ import {
 } from '../lib/util.js';
 import { crearCodigo, revocarCodigo } from './activacion.js';
 import { latestPublished } from './appReleases.js';
+import { archivosDeMarca, KIND_MARCA, marcaScript, MODELOS_CON_MARCA, modeloDeMarca } from './decoMarca.js';
 import { anotarEquipo } from './devices.js';
 import {
   OWN_PACKAGE, activeUser, installAppScript, momentoLibre, onlyOursScript, optimizeScript, removableApps, sendAccountScript,
@@ -115,6 +116,8 @@ export const COMMAND_TYPES = {
     label: (p) => `Tecla «${p.key}»`, timeout: 30, params: ['key'],
     build: (p) => `input keyevent ${REMOTE_KEYS[p.key]}`,
   },
+  // Lo mismo que el .bat del técnico; solo en los modelos conocidos (ver decoMarca.js). Se arma en createBrandCommands.
+  brand: { label: (p) => `Optimizar y poner la imagen de PTOVISION (${p.label})`, timeout: 2400 },
   update_agent: { label: () => 'Actualizar el agente', timeout: 180, build: () => 'sh "$AGENTE" actualizar' },
   shell: { label: (p) => `Comando: ${String(p.command).split('\n')[0].slice(0, 80)}`, timeout: null, params: ['command'], build: (p) => p.command },
 };
@@ -466,7 +469,7 @@ function serializeFile(f) {
 }
 
 export async function listFiles() {
-  return (await db('deco_files').orderBy('id', 'desc')).map(serializeFile);
+  return (await db('deco_files').whereNot('kind', KIND_MARCA).orderBy('id', 'desc')).map(serializeFile);
 }
 
 /** Guarda un archivo subido (APK u otro) para enviarlo a los equipos. */
@@ -757,6 +760,7 @@ export async function createCommands(admin, body) {
   const agents = await db('deco_agents').whereIn('id', ids).select('id', 'enabled');
   if (agents.length !== ids.length) throw new HttpError(400, 'Algún equipo ya no existe; actualiza la lista');
   if (spec.single && ids.length > 1) throw new HttpError(400, 'La cuenta se manda a un equipo a la vez');
+  if (type === 'brand') return createBrandCommands(admin, ids, body);
   const { params, file } = await validateParams(type, body.params);
   const app = type === 'install_app' ? await ownAppFiles() : null;
   if (app) params.file_ids = app.files.map((f) => f.id);
@@ -794,13 +798,61 @@ export async function createCommands(admin, body) {
   return { batch, created: created.length, blocked: agents.filter((a) => !bool(a.enabled)).length, commands: rows.map((c) => serializeCommand(c)) };
 }
 
+/**
+ * La imagen de PTOVISION: cada equipo recibe los archivos de su modelo. Los que no son de un modelo conocido se
+ * dejan por fuera (el logo de arranque de otro modelo podría dañarlo) y se dice cuáles fueron.
+ */
+async function createBrandCommands(admin, ids, body) {
+  const agents = await db('deco_agents').whereIn('id', ids);
+  const grupos = new Map();
+  const skipped = [];
+  for (const a of agents) {
+    const kind = modeloDeMarca(a);
+    if (!kind) {
+      skipped.push({ id: a.id, name: a.name || [a.brand, a.model].filter(Boolean).join(' ') || `TV box ${a.id}`, model: a.model || null });
+      continue;
+    }
+    if (!grupos.has(kind)) grupos.set(kind, []);
+    grupos.get(kind).push(a.id);
+  }
+  const modelos = MODELOS_CON_MARCA.map((m) => m.label).join(' y ');
+  if (!grupos.size) {
+    throw new HttpError(400, `${skipped.length === 1 ? 'Ese equipo no es' : 'Ninguno de esos equipos es'} un ${modelos}: no se envió nada. La imagen de PTOVISION solo se pone en esos modelos.`);
+  }
+  const t = now();
+  const hours = Math.max(1, Math.min(24 * 30, int(body.expires_hours, DEFAULT_EXPIRE_HOURS)));
+  const batch = ids.length > 1 ? randomString(12) : null;
+  const created = [];
+  for (const [kind, agentIds] of grupos) {
+    const files = await archivosDeMarca(kind);
+    const label = MODELOS_CON_MARCA.find((m) => m.id === kind).label;
+    const row = {
+      batch, type: 'brand', label: COMMAND_TYPES.brand.label({ label }).slice(0, 255),
+      params: JSON.stringify({ kind, label, file_ids: files.map((f) => f.id) }),
+      script: marcaScript(kind, files), timeout_seconds: COMMAND_TYPES.brand.timeout, status: 'pending',
+      created_by: admin?.username ?? null, created_at: t, expires_at: t + hours * 3600,
+    };
+    await db.transaction(async (trx) => {
+      for (const id of agentIds) created.push(await insertId(trx, 'deco_commands', { ...row, agent_id: id }));
+    });
+  }
+  await logAction(admin, 'deco.command.brand', 'deco', ids.length === 1 ? ids[0] : null, {
+    agents: created.length, batch, skipped: skipped.map((s) => s.id),
+  });
+  const rows = await db('deco_commands').whereIn('id', created).orderBy('id');
+  return {
+    batch, created: created.length, blocked: agents.filter((a) => !bool(a.enabled) && !skipped.some((s) => s.id === a.id)).length,
+    skipped, commands: rows.map((c) => serializeCommand(c)),
+  };
+}
+
 /** Comprueba lo que se va a preparar sin mandar nada (para avisar antes de tocar el equipo). */
 export async function checkPrepare(body = {}) {
-  const plan = { install_app: body.install_app !== false, remove: [], user_id: null };
+  const plan = { install_app: body.install_app !== false, remove: [], user_id: null, brand: body.brand === true };
   if (plan.install_app) await ownAppFiles();
   if (Array.isArray(body.remove) && body.remove.length) plan.remove = validateRemovable(body.remove, PKG_RE);
   if (body.user_id) plan.user_id = (await activeUser(body.user_id)).id;
-  if (!plan.install_app && !plan.remove.length && !plan.user_id) throw new HttpError(400, 'Elige qué hacer en el equipo');
+  if (!plan.install_app && !plan.remove.length && !plan.user_id && !plan.brand) throw new HttpError(400, 'Elige qué hacer en el equipo');
   return plan;
 }
 
@@ -809,12 +861,19 @@ export async function checkPrepare(body = {}) {
  * normales en fila (se ven en su historial); cada una comprueba lo que necesita de la anterior.
  */
 export async function prepareAgent(admin, agentId, body = {}) {
-  if (!(await db('deco_agents').where({ id: agentId }).first('id'))) throw new HttpError(404, 'Equipo no encontrado');
+  const agent = await db('deco_agents').where({ id: agentId }).first();
+  if (!agent) throw new HttpError(404, 'Equipo no encontrado');
   const plan = await checkPrepare(body);
+  // Antes de mandar nada: la imagen solo va en los modelos conocidos.
+  if (plan.brand && !modeloDeMarca(agent)) {
+    throw new HttpError(400, `Este equipo (${agent.model || 'modelo desconocido'}) no es un ${MODELOS_CON_MARCA.map((m) => m.label).join(' ni un ')}: la imagen de PTOVISION no se puede poner. No se envió nada.`);
+  }
+  if (plan.brand) await archivosDeMarca(modeloDeMarca(agent)); // que falte el paquete se sabe ya, no a medias
   const pasos = [];
   if (plan.install_app) pasos.push(['install_app', {}]);
   if (plan.user_id) pasos.push(['send_account', { user_id: plan.user_id }]);
   if (plan.remove.length) pasos.push(['only_ours', { packages: plan.remove }]); // solo si la nuestra quedó con cuenta
+  if (plan.brand) pasos.push(['brand', {}]);
   pasos.push(['refresh', {}]); // al final, la lista de apps queda al día en el panel
   const commands = [];
   for (const [type, params] of pasos) {

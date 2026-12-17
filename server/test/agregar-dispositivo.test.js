@@ -163,3 +163,79 @@ describe('lo que informa el TV box llega a Dispositivos', () => {
     assert.equal(d('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 TV Safari/537.36')[0], 'smart_tv');
   });
 });
+
+describe('dónde está el equipo y pasarlo a otro cliente', () => {
+  const casa = (externalId, ip, userId, extra = {}) => ctx.db('external_clients').insert({
+    provider: 'wisphub', external_id: externalId, name: `Casa ${externalId}`, status: 'Activo', ip, user_id: userId ?? null,
+    raw: JSON.stringify(extra), synced_at: Math.floor(Date.now() / 1000),
+  });
+  const tvbox = async (u, id, ip) => {
+    await ctx.api('GET', `/api/client/info?username=${u.username}&password=clave12345`, undefined, APP(id, null, ip));
+    return (await equipos(u)).find((d) => d.device_id === id);
+  };
+
+  test('lee las coordenadas como las guarde la plataforma', async () => {
+    const { coordenadasDe } = await import('../src/services/ubicacion.js');
+    assert.deepEqual(coordenadasDe({ coordenadas: '1.6144, -75.6062' }), { lat: 1.6144, lng: -75.6062 });
+    assert.deepEqual(coordenadasDe(JSON.stringify({ Latitud: '1,61', Longitud: '-75,60' })), { lat: 1.61, lng: -75.6 });
+    assert.equal(coordenadasDe({ coordenadas: '0,0' }), null);
+    assert.equal(coordenadasDe({ nombre: 'x' }), null);
+  });
+
+  test('casa del cliente, casa de otro y fuera de la red; avisa y cierra el aviso al volver', async () => {
+    const [a, b] = [await cliente(), await cliente()];
+    await casa('7001', '172.16.70.1', a.id);
+    await casa('7002', '172.16.70.2', b.id, { coordenadas: '1.6144,-75.6062' });
+    let d = await tvbox(a, 'box-lugar', '172.16.70.1');
+    assert.equal(d.location.kind, 'casa');
+
+    d = await tvbox(a, 'box-lugar', '172.16.70.2');
+    assert.deepEqual([d.location.kind, d.location.client.name, d.location.client.username, d.location.coords],
+      ['otra_casa', 'Casa 7002', b.username, { lat: 1.6144, lng: -75.6062 }]);
+    const { revisarLugares } = await import('../src/services/ubicacion.js');
+    await revisarLugares();
+    let avisos = (await ctx.api('GET', `/api/admin/devices/alerts?device_id=${d.id}`)).data.data;
+    assert.equal(avisos.filter((x) => x.type === 'moved').length, 1);
+    assert.match(avisos.find((x) => x.type === 'moved').message, /Casa 7002/);
+
+    d = await tvbox(a, 'box-lugar', '8.8.4.4');
+    assert.equal(d.location.kind, 'fuera');
+
+    await tvbox(a, 'box-lugar', '172.16.70.1');
+    await revisarLugares();
+    avisos = (await ctx.api('GET', `/api/admin/devices/alerts?device_id=${d.id}&status=open`)).data.data;
+    assert.equal(avisos.filter((x) => x.type === 'moved').length, 0, 'volvió a su casa');
+  });
+
+  test('un celular puede andar por ahí: no avisa', async () => {
+    const a = await cliente();
+    await casa('7101', '172.16.71.1', a.id);
+    await ctx.api('GET', `/api/client/info?username=${a.username}&password=clave12345`, undefined,
+      { auth: false, headers: { 'User-Agent': 'IPTVPlayer/1.0 (Android 14; SM-A145)', 'X-Device-Id': 'cel-1', 'X-Device-Type': 'mobile', 'X-Forwarded-For': '8.8.4.4' } });
+    const { revisarLugares } = await import('../src/services/ubicacion.js');
+    await revisarLugares();
+    const d = (await equipos(a))[0];
+    assert.equal(d.location.kind, 'fuera');
+    assert.equal(d.open_alerts, 0);
+  });
+
+  test('pasar a otro cliente: lo del anterior deja de servir', async () => {
+    const [viejo, nuevo] = [await cliente(), await cliente()];
+    const x = (await agregar(viejo, { connect_by: 'm3u', name: 'Sala' })).data;
+    const r = await ctx.api('POST', `/api/admin/devices/${x.device_id}/transfer`, { user_id: nuevo.id, send_account: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.device.user_id, nuevo.id);
+    assert.equal(r.data.account.ok, false, 'sin agente no se puede poner la cuenta a distancia');
+    assert.notEqual(r.data.access.xtream.password, x.xtream.password);
+    assert.equal((await entrar(viejo.username, x.xtream.password, TIVI)).data.user_info.auth, 0);
+    assert.equal((await entrar(nuevo.username, r.data.access.xtream.password, TIVI)).data.user_info.auth, 1);
+
+    const c = (await agregar(viejo, { connect_by: 'code' })).data;
+    const r2 = await ctx.api('POST', `/api/admin/devices/${c.device_id}/transfer`, { user_id: nuevo.id });
+    assert.ok(r2.data.access.code?.code);
+    assert.notEqual(r2.data.access.code.code, c.code.code);
+    const canje = await ctx.api('POST', '/api/client/activate', { code: r2.data.access.code.code }, { auth: false });
+    assert.equal(canje.data.user.username, nuevo.username);
+    assert.equal((await ctx.api('POST', `/api/admin/devices/${c.device_id}/transfer`, { user_id: nuevo.id })).status, 400);
+  });
+});

@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { db, insertId } from '../db/index.js';
 import { userStatus } from '../lib/access.js';
 import { normalizeMac } from '../lib/deviceDetect.js';
+import { logAction } from '../lib/log.js';
 import { HttpError, now, oneOf } from '../lib/util.js';
 import { crearCodigo } from './activacion.js';
 import { redPropia } from './decoAdb.js';
@@ -59,6 +60,39 @@ export async function agregarDispositivo({ user, body = {}, admin }) {
   }
   if (forma === 'code') await crearCodigo({ userId: user.id, deviceId: id, admin, horas: body.hours });
   return db('devices').where({ id }).first();
+}
+
+/**
+ * Pasa un equipo a otro cliente (p. ej. el de un cliente que se retiró). La forma de conectarse sigue igual,
+ * pero lo del cliente anterior deja de servir: otra contraseña propia u otro código. Si el TV box tiene el
+ * agente y PTOVISION, se le puede poner la cuenta nueva sin ir a la casa.
+ */
+export async function pasarACliente({ device, user, admin, ponerCuenta = false }) {
+  if (device.user_id === user.id) throw new HttpError(400, 'Ese equipo ya es de este cliente');
+  const t = now();
+  const datos = { user_id: user.id, last_user_id: device.user_id ?? device.last_user_id ?? null, inventory_status: 'assigned', updated_at: t };
+  if (device.connect_by === 'm3u') datos.access_key = nuevaClave();
+  await db('devices').where({ id: device.id }).update(datos);
+  // Los avisos del dueño anterior ya no aplican.
+  await db('device_alerts').where({ device_id: device.id, status: 'open' }).whereIn('type', ['new_tvbox', 'foreign_user', 'moved'])
+    .update({ status: 'resolved', resolution: `Pasado al cliente ${user.username}`, resolved_by: admin?.id ?? null, resolved_at: t });
+  if (device.connect_by === 'code') await crearCodigo({ userId: user.id, deviceId: device.id, admin });
+  let cuenta = null;
+  if (ponerCuenta) {
+    const agente = await db('deco_agents').where({ device_id: device.id, enabled: true }).orderBy('last_seen_at', 'desc').first('id');
+    if (!agente) cuenta = { ok: false, error: 'Este equipo no tiene el agente: hay que poner la cuenta en el televisor' };
+    else {
+      try {
+        const { createCommands } = await import('./decos.js');
+        const r = await createCommands(admin, { type: 'send_account', agent_ids: [agente.id], params: { user_id: user.id } });
+        cuenta = { ok: true, command_id: r.commands[0]?.id ?? null };
+      } catch (err) {
+        cuenta = { ok: false, error: err.message };
+      }
+    }
+  }
+  await logAction(admin, 'device.transfer', 'device', device.id, { from: device.user_id ?? null, to: user.id, ponerCuenta });
+  return { device: await db('devices').where({ id: device.id }).first(), cuenta };
 }
 
 /** Lo que hay que escribir (o no) en el equipo para que entre. */

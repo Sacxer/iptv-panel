@@ -14,6 +14,7 @@ import { AlertsTab } from './AlertsTab';
 import { DecosTab } from './DecosTab';
 import { AddDeviceModal } from './AddDeviceModal';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from './DeviceModals';
+import { DeviceAccessModal } from './AddDeviceModal';
 import { DevicesTab, EMPTY_FILTERS, type DeviceFilters } from './DevicesTab';
 import { DuplicatesModal } from './DuplicatesModal';
 
@@ -38,6 +39,7 @@ export function DevicesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Device | null>(null);
   const [assigning, setAssigning] = useState<Device | null>(null);
+  const [acceso, setAcceso] = useState<Device | null>(null);
   const [checking, setChecking] = useState(false);
   const [dupsOpen, setDupsOpen] = useState(false);
 
@@ -281,7 +283,9 @@ export function DevicesPage() {
           setAssigning(null);
           changed();
         }}
+        onAccess={setAcceso}
       />
+      <DeviceAccessModal device={acceso} canEdit onClose={() => setAcceso(null)} />
     </>
   );
 }

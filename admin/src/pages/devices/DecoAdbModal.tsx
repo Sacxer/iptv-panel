@@ -11,7 +11,7 @@ import type {
 } from '../../types';
 import { formatDateTime, formatNumber } from '../../utils/format';
 import {
-  DecoPrepareFields, PREPARE_INICIAL, comoPeticion, hayQueHacer, marcadasDeFabrica, type DecoPrepareValue,
+  DecoPrepareFields, MODELOS_CON_MARCA, PREPARE_INICIAL, comoPeticion, hayQueHacer, marcadasDeFabrica, type DecoPrepareValue,
 } from './DecoPrepare';
 
 const SEGUIMIENTO_MS = 2000;
@@ -19,8 +19,12 @@ const SEGUIMIENTO_MS = 2000;
 const nombreDe = (d: DecoAdbDevice) =>
   d.kind?.label || [d.brand, d.model].filter(Boolean).join(' ') || 'Equipo sin identificar';
 
-const clientes = (users: DecoAdbClient[]) =>
-  users.map((u) => (u.full_name ? `${u.username} (${u.full_name})` : u.username)).join(' · ');
+const clientes = (users: DecoAdbClient[], wisphub: { name: string }[] = []) => {
+  const cuentas = users.map((u) => (u.full_name ? `${u.username} (${u.full_name})` : u.username));
+  // Sin cuenta en el panel: se sabe de quién es la casa por WispHub.
+  const sinCuenta = wisphub.filter((w) => w.name && !users.some((u) => u.full_name === w.name)).map((w) => `${w.name} (WispHub, sin cuenta)`);
+  return [...cuentas, ...sinCuenta].join(' · ');
+};
 
 type Donde = 'clientes' | 'rango';
 
@@ -100,6 +104,12 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
   // Al cambiar los equipos elegidos cambian las apps: se vuelven a marcar las de IPTV conocidas.
   const clave = apps.map((a) => a.package).join(' ');
   const unico = elegidos.length === 1 ? elegidos[0] : null;
+  // La imagen de PTOVISION, con varios equipos, solo si todos son de un modelo que la admite.
+  const marcaDeVarios = (() => {
+    const kinds = elegidos.map((ip) => equipos?.find((d) => d.ip === ip)?.kind ?? null);
+    if (!kinds.length || kinds.some((k) => !k || !MODELOS_CON_MARCA.includes(k.id))) return null;
+    return [...new Set(kinds.map((k) => k!.label))].join(' y ');
+  })();
   const suCliente = unico ? equipos?.find((d) => d.ip === unico)?.user ?? null : null;
   const suClienteId = suCliente?.id;
   useEffect(() => {
@@ -281,7 +291,7 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                               {nombreDe(d)}
                               {d.android ? ` · Android ${d.android}` : ''} · <span className="mono">{d.ip}</span>
                             </span>
-                            {d.users && <span className="muted text-sm">{clientes(d.users)}</span>}
+                            {(d.users || d.wisphub) && <span className="muted text-sm">{clientes(d.users ?? [], d.wisphub)}</span>}
                             {!d.authorized && (
                               <span className="muted text-xs">{d.detail || 'El equipo no aceptó la conexión'}</span>
                             )}
@@ -310,7 +320,12 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                       </div>
                       {unico === d.ip && (
                         <div className="deco-found-options">
-                          <DecoPrepareFields apps={apps} value={preparar} onChange={setPreparar} />
+                          <DecoPrepareFields
+                            apps={apps}
+                            value={preparar}
+                            onChange={setPreparar}
+                            marca={d.kind && MODELOS_CON_MARCA.includes(d.kind.id) ? d.kind.label : null}
+                          />
                         </div>
                       )}
                     </div>
@@ -323,6 +338,7 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                       apps={apps}
                       value={preparar}
                       onChange={setPreparar}
+                      marca={marcaDeVarios}
                       sinCuenta={conCuenta > 0
                         ? 'Con varios equipos, cada uno recibe la cuenta de su propio cliente.'
                         : 'No se identificó el cliente de estos equipos: elige uno solo para ponerle la cuenta.'}
@@ -379,7 +395,7 @@ export function DecoAdbModal({ open, onClose, onDone }: { open: boolean; onClose
                 <ul className="deco-unreachable">
                   {busqueda.unreachable.map((x) => (
                     <li key={x.ip}>
-                      <span className="mono">{x.ip}</span> · {clientes(x.users)}
+                      <span className="mono">{x.ip}</span> · {clientes(x.users, x.wisphub)}
                     </li>
                   ))}
                 </ul>

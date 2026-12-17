@@ -219,6 +219,18 @@ describe('instalar el agente por la red', () => {
     assert.deepEqual(j.devices[0].users.map((u) => u.username), ['zz-casa-b', 'zz-casa-a']);
     assert.equal(j.devices[0].user, null);
 
+    // Una casa que solo conoce WispHub (nunca puso una cuenta) también se revisa, y su cuenta unida sale como dueña.
+    await ctx.db('devices').whereIn('uid', ['zz1', 'zz5']).update({ last_seen_at: t - 30 * 86400 });
+    await ctx.api('PUT', '/api/admin/integrations/billing', { config: { base_url: 'http://127.0.0.1:9/api', api_key: 'X.Y' } });
+    await ctx.db('external_clients').insert({ provider: 'wisphub', external_id: '9001', name: 'Casa Sin Cuenta', status: 'Activo', ip: '127.0.0.1', synced_at: t });
+    j = await buscar();
+    assert.deepEqual(j.devices.map((d) => [d.ip, d.wisphub.map((w) => w.name), d.users.length, d.user]), [['127.0.0.1', ['Casa Sin Cuenta'], 0, null]]);
+    await ctx.db('external_clients').where({ external_id: '9001' }).update({ user_id: c });
+    j = await buscar();
+    assert.equal(j.devices[0].user?.username, 'zz-casa-c', 'la cuenta unida a ese cliente de WispHub');
+    await ctx.db('external_clients').where({ external_id: '9001' }).del();
+    await ctx.api('PUT', '/api/admin/integrations/billing', { config: { api_key: '' } });
+
     const { redPropia } = await import('../src/services/decoAdb.js');
     assert.deepEqual(['172.16.142.152', '100.64.1.1', '10.0.0.1', '172.32.0.1', '190.40.1.2', 'x'].map(redPropia), [true, true, true, false, false, false]);
   });

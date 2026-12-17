@@ -30,6 +30,11 @@ export const DECO_COMMANDS: DecoCommandOption[] = [
   { value: 'uninstall_app', label: 'Desinstalar app', description: 'Quita la app y sus datos del equipo.', danger: true },
   { value: 'reboot', label: 'Reiniciar', description: 'Reinicia el equipo; vuelve en uno o dos minutos.', danger: true },
   { value: 'optimize', label: 'Optimizar el equipo', description: 'Libera memoria: frena las apps que trabajan sin usarse, quita animaciones y búsquedas de Wi-Fi, y deja PTOVISION lista para abrir más rápido. No quita apps.' },
+  {
+    value: 'brand',
+    label: 'Optimizar y poner la imagen de PTOVISION',
+    description: 'Lo mismo que el .bat del técnico: logo y video de arranque, fondo del menú, YouTube para TV y la optimización en cada encendido. Solo en Sinergy p281 y TVN 01: el panel y el propio equipo revisan el modelo, y a los demás no se les manda nada. Baja unos 110 MB por equipo y se ve al próximo encendido.',
+  },
   { value: 'update_agent', label: 'Actualizar agente', description: 'Pone en el equipo la versión del agente que trae este panel.' },
   {
     value: 'shell',

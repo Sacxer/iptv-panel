@@ -16,6 +16,7 @@ import { formatNumber, timeAgo, truncate } from '../../utils/format';
 import { DEVICE_ACTIVITY_LABEL, DEVICE_INVENTORY, DEVICE_OWNERSHIP, DEVICE_SOURCE_LABEL, DEVICE_TYPE_LABEL } from '../../utils/labels';
 import { MergeDevicesModal } from './DuplicatesModal';
 import { DeviceBulkModal, type DeviceSelectionTarget } from './DeviceBulkActions';
+import { LugarEquipo } from './LugarEquipo';
 
 export interface DeviceFilters {
   search: string;
@@ -350,6 +351,11 @@ export function DevicesTab({ filters, setFilters, clientLabel, canEdit, paused, 
             {d.last_activity ? DEVICE_ACTIVITY_LABEL[d.last_activity] ?? d.last_activity : '—'}
             {d.last_ip ? ` · ${d.last_ip}` : ''}
           </span>
+          {d.location && d.location.kind !== 'casa' && (
+            <span className="text-xs">
+              <LugarEquipo location={d.location} />
+            </span>
+          )}
         </div>
       ),
     },

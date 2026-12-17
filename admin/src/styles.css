@@ -1667,6 +1667,10 @@ input[type='datetime-local'].input { color-scheme: inherit; }
 .client-device { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 
 /* ---------- Agregar dispositivo: cómo se conecta ---------- */
+.lugar-equipo { font-family: var(--font); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.lugar-equipo svg { vertical-align: -2px; }
+.lugar-equipo .link { display: inline-flex; align-items: center; gap: 3px; }
+
 .connect-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .connect-option { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .connect-option:hover { border-color: var(--primary); }

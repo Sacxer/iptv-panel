@@ -438,6 +438,9 @@ export function DecoCommandModal({
     try {
       const res = await api.decos.send({ agent_ids: ids, type, params, expires_hours: Number(expires) || 72 });
       toast.success(`Orden enviada a ${formatNumber(res.created)} ${res.created === 1 ? 'equipo' : 'equipos'}${res.blocked ? ` (${res.blocked} bloqueados no la recibirán)` : ''}`);
+      if (res.skipped?.length) {
+        toast.info(`No se envió a ${res.skipped.map((s) => s.name).join(', ')}: la imagen de PTOVISION solo va en Sinergy p281 y TVN 01.`);
+      }
       onSent();
     } catch (e) {
       toast.error(errorMessage(e));

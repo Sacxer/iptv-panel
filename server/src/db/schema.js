@@ -238,7 +238,7 @@ const migrations = {
         t.increments('id');
         t.integer('device_id').unsigned().notNullable().references('devices.id').onDelete('CASCADE').index();
         t.integer('user_id').unsigned().nullable().references('users.id').onDelete('SET NULL');
-        t.string('type', 32).notNullable(); // inactive | new_tvbox | foreign_user
+        t.string('type', 32).notNullable(); // inactive | new_tvbox | foreign_user | moved
         t.text('message');
         t.string('status', 16).notNullable().defaultTo('open').index(); // open | resolved
         t.string('resolution', 255);
