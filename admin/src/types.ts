@@ -1335,6 +1335,9 @@ export interface Device {
   inactive: boolean;
   open_alerts: number;
   location: DeviceLocation | null;
+  /** Conexiones que puede usar a la vez (null = las del cliente, sin límite propio; 0 = bloqueado). */
+  max_connections: number | null;
+  active_connections: number;
   /** Agente del control remoto de este equipo, si tiene. */
   agent_id: number | null;
   created_at: number;
@@ -1415,6 +1418,7 @@ export interface DeviceInput {
   inventory_status: DeviceInventoryStatus;
   user_id: number | null;
   notes: string;
+  max_connections: number | null;
 }
 
 export interface DeviceListParams {

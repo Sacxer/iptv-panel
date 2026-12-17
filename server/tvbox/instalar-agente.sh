@@ -47,4 +47,8 @@ fi
 
 echo 'Agente instalado. Probando la conexión con el panel…'
 sh "$DEST/iptv-agente.sh" una-vez
-echo 'Reinicia el equipo para que el agente quede corriendo como servicio.'
+# Arranca ya, sin reiniciar el equipo: el servicio lo seguirá arrancando en cada encendido y el agente no deja
+# correr dos copias. Queda suelto de esta sesión de ADB (sin entrada ni salida, ignorando el cierre).
+( trap '' HUP; exec sh "$DEST/iptv-agente.sh" </dev/null >/dev/null 2>&1 ) &
+sleep 1
+echo 'El agente quedó corriendo; no hace falta reiniciar el equipo.'

@@ -271,17 +271,25 @@ export function UsersPage() {
 
   const columns: Column<User>[] = [
     {
-      key: 'username',
+      key: 'name',
       header: 'Cliente',
+      // Sin nombre, el usuario hace de nombre.
+      render: (u) => (
+        <span className="copy-name">
+          <Link to={`/clientes/${u.id}`} className="link strong">{u.full_name || u.username}</Link>
+          <CopyButton text={u.full_name || u.username} />
+        </span>
+      ),
+    },
+    {
+      key: 'username',
+      header: 'Usuario',
       sortKey: 'username',
       render: (u) => (
-        <div className="cell-main">
-          <span className="row-inline copy-name">
-            <Link to={`/clientes/${u.id}`} className="link strong">{u.full_name || u.username}</Link>
-            <CopyButton text={u.full_name || u.username} />
-          </span>
-          {u.full_name && <span className="muted text-sm">{u.username}</span>}
-        </div>
+        <span className="copy-name">
+          <span className="mono">{u.username}</span>
+          <CopyButton text={u.username} />
+        </span>
       ),
     },
     {

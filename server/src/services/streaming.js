@@ -54,7 +54,7 @@ export async function serveStream(req, res, { kind, username, password, streamId
   const user = await findUserByCredentials(username, password);
   if (!user) return deny(res, 401, 'Credenciales inválidas');
 
-  if (req.method !== 'HEAD') await recordDeviceSeen(req, user, 'stream');
+  const equipo = req.method !== 'HEAD' ? await recordDeviceSeen(req, user, 'stream') : null;
   const status = userStatus(user);
   if (status !== 'active') {
     return deny(res, 403, status === 'suspended' && user.suspension_reason ? user.suspension_reason : STATUS_TEXT[status]);
@@ -126,16 +126,32 @@ export async function serveStream(req, res, { kind, username, password, streamId
     // Firma del equipo para contar conexiones. La IP no sirve: la ONU del cliente se la cambia y el portal
     // creía que era otro equipo, así que el cliente gastaba dos conexiones y le salía «límite alcanzado».
     // Se usa la MAC si la manda, si no su identificador, y solo como último recurso la IP con el agente.
-    const same = active.find((c) => (deviceKey && c.device_key)
+    const esDeEsteEquipo = (c) => ((deviceKey && c.device_key)
       ? c.device_key === deviceKey
       : (!c.device_key && c.ip === ip && c.user_agent === userAgent));
+    // Las conexiones de este aparato: por su firma o por el dispositivo registrado (aunque haya cambiado de IP).
+    // Lo segundo solo si el dispositivo se sabe con certeza (su app lo dice o entró con su contraseña propia):
+    // dos TV box iguales con la misma app en casas distintas se registran como uno y no deben quitarse la conexión.
+    const seguro = equipo && (deviceKey || user.access_device_id || String(equipo.uid || '').startsWith('id:'));
+    const propias = active.filter((c) => esDeEsteEquipo(c) || (seguro && c.device_id === equipo.id));
+    // Límite propio del dispositivo (null = sin límite propio; 0 = bloqueado). El del cliente sigue siendo el tope.
+    const limiteEquipo = equipo && equipo.max_connections !== null && equipo.max_connections !== undefined
+      ? Number(equipo.max_connections) : null;
+    if (limiteEquipo === 0) return deny(res, 403, 'Este equipo no tiene permitido ver. Comuníquese con su proveedor');
+    // El mismo canal otra vez es la misma conexión. Otro canal abre otra solo si el equipo tiene permitidas
+    // varias y le quedan libres (p. ej. multipantalla); si no, reemplaza la que tenía, como siempre.
+    // Si el cliente ya usó todas las suyas, tampoco: el equipo cambia de canal en vez de quedarse sin ver.
     const max = Number(user.max_connections);
+    const otraMas = limiteEquipo > 1 && propias.length < limiteEquipo && (!(max > 0) || active.length < max);
+    let same = propias.find((c) => c.stream_id === stream.id) || null;
+    if (!same && !otraMas) same = propias[0] || null;
     if (!same && max > 0 && active.length >= max) {
       return deny(res, 429, `Límite de conexiones alcanzado (${max})`);
     }
     const row = {
       stream_id: stream.id, stream_type: stream.type, last_seen_at: t, mode: delivery === 'node' ? 'node' : delivery,
       server_id: server?.id ?? null,
+      ...(equipo ? { device_id: equipo.id } : {}),
       // Una conexión vieja sin firma la adopta en cuanto el equipo se identifica.
       ...(deviceKey ? { device_key: deviceKey } : {}),
     };

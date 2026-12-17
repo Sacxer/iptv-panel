@@ -159,7 +159,7 @@ describe('instalar el agente por la red', () => {
     assert.match(pasos, /push .*iptv-agente\.sh .*\/data\/local\/tmp\/iptv-agente\/iptv-agente\.sh/);
     assert.match(pasos, /push .*agente-conf.* \/data\/local\/tmp\/iptv-agente\/agente\.conf/);
     assert.match(pasos, /shell sh \/data\/local\/tmp\/iptv-agente\/instalar-agente\.sh/);
-    assert.match(pasos, /reboot/);
+    assert.doesNotMatch(pasos, /reboot/, 'no reinicia el equipo: el agente queda corriendo');
     assert.doesNotMatch(pasos, /persist\.service\.adb\.enable/, 'sin pedirlo, no cierra la depuración');
     assert.match(fin.devices[0].log, /Agente instalado/);
     assert.ok(setup.enroll_token, 'la clave de registro va en agente.conf');

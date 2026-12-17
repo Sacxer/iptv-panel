@@ -38,6 +38,11 @@ export async function agregarDispositivo({ user, body = {}, admin }) {
     name: String(body.name || '').trim().slice(0, 255) || null,
     notes: String(body.notes || '').trim().slice(0, 5000) || null,
   };
+  if (body.max_connections !== undefined && body.max_connections !== null && body.max_connections !== '') {
+    const n = Number(body.max_connections);
+    if (!Number.isInteger(n) || n < 0 || n > 10) throw new HttpError(400, 'Las conexiones del equipo van de 0 a 10');
+    datos.max_connections = n;
+  }
   let previo = null;
   if (forma === 'm3u') datos.access_key = nuevaClave();
   if (forma === 'mac') {

@@ -42,6 +42,9 @@ async function serializeDevices(rows) {
     .groupBy('device_id').select('device_id').count({ c: '*' });
   const alertMap = new Map(alerts.map((a) => [a.device_id, Number(a.c)]));
   const donde = await lugares(rows).catch(() => new Map());
+  const timeout = Number(settings.connection_timeout_seconds) || 60;
+  const enUso = new Map((await db('connections').whereIn('device_id', rows.map((d) => d.id)).where('last_seen_at', '>=', now() - timeout)
+    .groupBy('device_id').select('device_id').count({ c: '*' })).map((x) => [x.device_id, Number(x.c)]));
   const agentes = new Map((await db('deco_agents').whereIn('device_id', rows.map((d) => d.id)).where('enabled', true)
     .select('id', 'device_id')).map((a) => [a.device_id, a.id]));
 
@@ -88,6 +91,8 @@ async function serializeDevices(rows) {
       inactive: d.inventory_status !== 'retired' && d.inventory_status !== 'available'
         && Number(lastSeen ?? d.created_at) < inactiveSince,
       open_alerts: alertMap.get(d.id) || 0,
+      max_connections: d.max_connections === null || d.max_connections === undefined ? null : Number(d.max_connections),
+      active_connections: enUso.get(d.id) || 0,
       location: donde.get(d.id) ?? null,
       agent_id: agentes.get(d.id) ?? null,
       created_at: Number(d.created_at),
@@ -103,6 +108,15 @@ async function loadDevice(req, id) {
 
 async function deviceFields(body, current = null) {
   const out = {};
+  if (body.max_connections !== undefined) {
+    const v = body.max_connections;
+    if (v === null || v === '') out.max_connections = null;
+    else {
+      const n = int(v, -1);
+      if (n < 0 || n > 10) throw new HttpError(400, 'Las conexiones del equipo van de 0 a 10 (o vacío: las del cliente)');
+      out.max_connections = n;
+    }
+  }
   for (const f of ['name', 'brand', 'model', 'os', 'serial', 'notes']) {
     if (body[f] !== undefined) out[f] = body[f] === null ? null : String(body[f]).trim().slice(0, f === 'notes' ? 5000 : 255);
   }

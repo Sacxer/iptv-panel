@@ -6,7 +6,8 @@ import { useAsync } from '../../hooks/useAsync';
 import { notifyDevicesChanged } from '../../components/DeviceIcon';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
-import { Alert, CopyButton, CopyField, ErrorState, FormField, PageLoader, Spinner } from '../../components/ui';
+import { Alert, CopyButton, CopyField, ErrorState, FormField, PageLoader, Select, Spinner } from '../../components/ui';
+import { DEVICE_CONNECTION_OPTIONS } from '../../utils/labels';
 import { UserSearchSelect } from '../../components/UserSearchSelect';
 import type { ConnectBy, Device, DeviceAccess } from '../../types';
 import { formatDateTime, isValidMac } from '../../utils/format';
@@ -107,6 +108,7 @@ export function AddDeviceModal({
   const [nombre, setNombre] = useState('');
   const [nota, setNota] = useState('');
   const [mac, setMac] = useState('');
+  const [conexiones, setConexiones] = useState('1');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState<DeviceAccess | null>(null);
@@ -118,6 +120,7 @@ export function AddDeviceModal({
     setNombre('');
     setNota('');
     setMac('');
+    setConexiones('1');
     setError(null);
     setListo(null);
   }, [open, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,7 +132,10 @@ export function AddDeviceModal({
     setOcupado(true);
     setError(null);
     try {
-      const a = await api.users.addDevice(cliente.id, { connect_by: forma, name: nombre.trim(), notes: nota.trim(), ...(forma === 'mac' ? { mac: mac.trim() } : {}) });
+      const a = await api.users.addDevice(cliente.id, {
+        connect_by: forma, name: nombre.trim(), notes: nota.trim(), max_connections: conexiones === '' ? null : Number(conexiones),
+        ...(forma === 'mac' ? { mac: mac.trim() } : {}),
+      });
       setListo(a);
       toast.success('Dispositivo agregado');
       notifyDevicesChanged();
@@ -210,6 +216,9 @@ export function AddDeviceModal({
           )}
           <FormField label="Nombre" hint="Para distinguirlo. Ej.: TV de la sala">
             <input className="input" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          </FormField>
+          <FormField label="Conexiones de este equipo" hint="Cuántos canales puede ver a la vez. El total del cliente sigue siendo el tope.">
+            <Select value={conexiones} onChange={setConexiones} options={DEVICE_CONNECTION_OPTIONS.filter((o) => o.value !== '0')} />
           </FormField>
           <FormField label="Nota">
             <textarea className="input textarea" rows={2} value={nota} onChange={(e) => setNota(e.target.value)} />

@@ -929,6 +929,18 @@ const migrations = {
       await knex.schema.alterTable('devices', (t) => { t.dropColumns('connect_by', 'access_key'); });
     },
   },
+  '024_device_connections': {
+    // Conexiones por dispositivo: cuántas puede usar a la vez cada equipo (null = sin límite propio; 0 = bloqueado).
+    // Cada conexión anota de qué dispositivo es, para contarlas.
+    async up(knex) {
+      await knex.schema.alterTable('devices', (t) => { t.integer('max_connections').nullable(); });
+      await knex.schema.alterTable('connections', (t) => { t.integer('device_id').unsigned().nullable().index(); });
+    },
+    async down(knex) {
+      await knex.schema.alterTable('connections', (t) => { t.dropColumn('device_id'); });
+      await knex.schema.alterTable('devices', (t) => { t.dropColumn('max_connections'); });
+    },
+  },
 };
 
 export const migrationSource = {

@@ -5,6 +5,17 @@ hay una más nueva en GitHub. Para actualizar un servidor:
 `curl -fsSL https://raw.githubusercontent.com/Sacxer/iptv-panel/main/install.sh | sudo bash`
 (hace un backup y conserva todos los datos).
 
+## 1.14.2 · 2026-12-17
+
+- **Conexiones por dispositivo**: en cada equipo se elige cuántos canales puede ver a la vez (al agregarlo o al
+  editarlo). Si no se elige, usa las del cliente, como hasta ahora. Con **Ninguna** queda bloqueado y no puede ver.
+  El total del cliente sigue siendo el tope: un equipo con 2 en un cliente de 1 solo ve uno. La ficha del cliente
+  muestra cuántas usa cada equipo (p. ej. «1/2 conexiones»).
+- **Conectar TV box ya no reinicia el equipo**: el agente queda corriendo apenas se instala, así que el cliente no ve
+  apagarse el televisor. Si se pidió cerrar la depuración, se cierra sin reiniciar.
+- En *Clientes*, el usuario va en su propia columna, con su botón de copiar. Si el cliente no tiene nombre, el usuario
+  hace de nombre.
+
 ## 1.14.1 · 2026-12-17
 
 - **Dónde está cada TV box.** No tienen GPS, pero el panel sabe desde qué IP se conectan y WispHub dice de qué casa es

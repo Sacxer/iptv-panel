@@ -17,7 +17,7 @@ import { useToast } from '../../components/Toast';
 import { Badge, ChipGroup, CopyButton, ErrorState, PageHeader, PageLoader, StatCard, Tabs } from '../../components/ui';
 import type { Device, LogEntry, User, UserProfile, UserViews } from '../../types';
 import { formatDate, formatDateTime, formatNumber, logDetails, relativeExpiry, timeAgo, truncate } from '../../utils/format';
-import { contentSectionsText, DEVICE_OWNERSHIP, DEVICE_TYPE_LABEL, LOG_ACTION_LABEL } from '../../utils/labels';
+import { conexionesDeEquipo, contentSectionsText, DEVICE_OWNERSHIP, DEVICE_TYPE_LABEL, LOG_ACTION_LABEL } from '../../utils/labels';
 import { AddDeviceModal, DeviceAccessModal } from '../devices/AddDeviceModal';
 import { LugarEquipo } from '../devices/LugarEquipo';
 import { AssignDeviceModal, DeviceDetailModal, DeviceFormModal } from '../devices/DeviceModals';
@@ -395,6 +395,7 @@ function Dispositivos({ user, agents, canEdit, onChanged }: { user: User; agents
                     </Badge>
                   </span>
                   <span className="muted text-xs">{timeAgo(d.last_seen_at)}</span>
+                  {conexionesDeEquipo(d) && <span className={`text-xs ${d.max_connections === 0 ? 'text-red' : 'muted'}`}>{conexionesDeEquipo(d)}</span>}
                   {d.location && <span className="text-xs"><LugarEquipo location={d.location} /></span>}
                 </div>
               ),

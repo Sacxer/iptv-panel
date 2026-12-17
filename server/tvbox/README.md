@@ -29,8 +29,9 @@ subido al panel, enviar un archivo, pulsar una tecla del control, ejecutar un co
    ```bash
    adb push iptv-agente /data/local/tmp/
    adb shell sh /data/local/tmp/iptv-agente/instalar-agente.sh
-   adb reboot
    ```
+
+   El agente queda corriendo enseguida, sin reiniciar el equipo, y arranca solo en cada encendido.
 
 3. El equipo aparece solo en *Control remoto* (con marca, modelo, IP y apps). Si tiene la app propia instalada,
    se vincula con su ficha de *Dispositivos* y se ve el cliente asignado.

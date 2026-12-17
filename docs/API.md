@@ -827,6 +827,9 @@ Endpoints (escritura solo admin; los revendedores ven los dispositivos de sus cl
   técnico de cada modelo (`/decos/packages/{p281|tvn01}`). Solo se crea para agentes cuyo modelo informado es `Sinergy Digital TV` o
   `TVN 01`; los demás vuelven en `skipped: [{id,name,model}]` (400 si ninguno sirve). El script revisa `getprop` en el equipo antes de
   bajar nada. También `POST /decos/{id}/prepare` `{"brand":true}` (400 sin mandar nada si el equipo es de otro modelo)
+- Dispositivos: `max_connections` (null = las del cliente; 0 = bloqueado; 1-10) en `PUT /devices/{id}`, `POST /devices` y
+  `POST /users/{id}/devices`; las respuestas traen además `active_connections`. Al reproducir, cada conexión anota su
+  `device_id`; un equipo con 0 recibe 403
 - `POST /devices/{id}/transfer` (admin) `{"user_id":7,"send_account":true}` → `{"device","access","account":{"ok","command_id"|"error"}|null}`.
   Pasa el equipo a otro cliente: con `m3u` cambia su contraseña propia y con `code` crea otro código; `send_account` manda la cuenta
   nueva por el agente (si lo tiene). Cierra los avisos `new_tvbox`, `foreign_user` y `moved`

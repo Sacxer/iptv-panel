@@ -154,6 +154,16 @@ export const DEVICE_SOURCE_LABEL: Record<DeviceSource, string> = {
   manual: 'Manual',
 };
 
+/** Conexiones de un equipo: '' = las del cliente (sin límite propio). */
+export const DEVICE_CONNECTION_OPTIONS = [
+  { value: '', label: 'Las del cliente (sin límite propio)' },
+  { value: '0', label: 'Ninguna: equipo bloqueado' },
+  ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 1 ? '1 a la vez' : `${n} a la vez` })),
+];
+
+export const conexionesDeEquipo = (d: { max_connections: number | null; active_connections: number }) =>
+  d.max_connections === null ? null : d.max_connections === 0 ? 'Bloqueado' : `${d.active_connections}/${d.max_connections} conexiones`;
+
 export const DEVICE_ALERT: Record<DeviceAlertType, { label: string; tone: Tone }> = {
   inactive: { label: 'Inactividad', tone: 'amber' },
   new_tvbox: { label: 'TV Box nuevo', tone: 'blue' },

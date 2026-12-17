@@ -13,7 +13,7 @@ import { useToast } from '../../components/Toast';
 import { Badge, ChipGroup, Select, Spinner } from '../../components/ui';
 import type { Device, DeviceBulkAction, DeviceFilterParams, DeviceInventoryStatus, DeviceOwnership, DeviceSource, DeviceType } from '../../types';
 import { formatNumber, timeAgo, truncate } from '../../utils/format';
-import { DEVICE_ACTIVITY_LABEL, DEVICE_INVENTORY, DEVICE_OWNERSHIP, DEVICE_SOURCE_LABEL, DEVICE_TYPE_LABEL } from '../../utils/labels';
+import { conexionesDeEquipo, DEVICE_ACTIVITY_LABEL, DEVICE_INVENTORY, DEVICE_OWNERSHIP, DEVICE_SOURCE_LABEL, DEVICE_TYPE_LABEL } from '../../utils/labels';
 import { MergeDevicesModal } from './DuplicatesModal';
 import { DeviceBulkModal, type DeviceSelectionTarget } from './DeviceBulkActions';
 import { LugarEquipo } from './LugarEquipo';
@@ -351,6 +351,9 @@ export function DevicesTab({ filters, setFilters, clientLabel, canEdit, paused, 
             {d.last_activity ? DEVICE_ACTIVITY_LABEL[d.last_activity] ?? d.last_activity : '—'}
             {d.last_ip ? ` · ${d.last_ip}` : ''}
           </span>
+          {conexionesDeEquipo(d) && (
+            <span className={`text-xs ${d.max_connections === 0 ? 'text-red' : 'muted'}`}>{conexionesDeEquipo(d)}</span>
+          )}
           {d.location && d.location.kind !== 'casa' && (
             <span className="text-xs">
               <LugarEquipo location={d.location} />

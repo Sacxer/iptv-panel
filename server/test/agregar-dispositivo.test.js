@@ -239,3 +239,54 @@ describe('dónde está el equipo y pasarlo a otro cliente', () => {
     assert.equal((await ctx.api('POST', `/api/admin/devices/${c.device_id}/transfer`, { user_id: nuevo.id })).status, 400);
   });
 });
+
+describe('conexiones por dispositivo', () => {
+  let canales;
+  let paquete;
+  before(async () => {
+    canales = [];
+    for (const n of ['zz-c1', 'zz-c2', 'zz-c3']) {
+      canales.push((await ctx.api('POST', '/api/admin/streams', { type: 'live', name: n, source_url: `http://origen.test/${n}.ts`, delivery_mode: 'direct' })).data.id);
+    }
+    paquete = (await ctx.api('POST', '/api/admin/packages', { name: 'zz-paq-conex', stream_ids: canales })).data;
+  });
+  const ver = (u, canal, id) => ctx.api('GET', `/live/${u.username}/clave12345/${canal}.ts`, undefined, {
+    auth: false, raw: true, headers: { 'User-Agent': 'IPTVPlayer/1.0 (Android 7.1.2; TVN 01)', 'X-Device-Id': id, 'X-Forwarded-For': '172.16.80.1' },
+  });
+  const enUso = async (u) => Number((await ctx.db('connections').where({ user_id: u.id }).count({ n: '*' }).first()).n);
+
+  test('cada equipo con su límite; 0 lo bloquea; el del cliente sigue siendo el tope', async () => {
+    const u = (await ctx.api('POST', '/api/admin/users', { username: `zz-conex${++n}`, password: 'clave12345', package_ids: [paquete.id], max_connections: 3 })).data;
+    assert.equal((await ver(u, canales[0], 'multi-1')).status, 302);
+    const d = (await equipos(u))[0];
+    assert.equal(d.max_connections, null, 'sin límite propio: como siempre, otro canal reemplaza al anterior');
+    assert.equal((await ver(u, canales[1], 'multi-1')).status, 302);
+    assert.equal(await enUso(u), 1);
+
+    assert.equal((await ctx.api('PUT', `/api/admin/devices/${d.id}`, { max_connections: 2 })).status, 200);
+    assert.equal((await ver(u, canales[0], 'multi-1')).status, 302);
+    assert.equal(await enUso(u), 2, 'con 2 permitidas, otro canal abre otra conexión');
+    assert.equal((await ver(u, canales[2], 'multi-1')).status, 302);
+    assert.equal(await enUso(u), 2, 'la tercera reemplaza una: nunca pasa de su límite');
+    assert.equal((await equipo(d.id)).active_connections, 2);
+
+    // El tope del cliente manda sobre el del equipo.
+    await ctx.api('PUT', `/api/admin/users/${u.id}`, { max_connections: 1 });
+    await ctx.db('connections').where({ user_id: u.id }).del();
+    assert.equal((await ver(u, canales[0], 'multi-1')).status, 302);
+    assert.equal((await ver(u, canales[1], 'multi-1')).status, 302);
+    assert.equal(await enUso(u), 1);
+
+    assert.equal((await ctx.api('PUT', `/api/admin/devices/${d.id}`, { max_connections: 0 })).status, 200);
+    const r = await ver(u, canales[0], 'multi-1');
+    assert.equal(r.status, 403);
+    assert.match(await r.text(), /no tiene permitido ver/);
+    assert.equal((await ctx.api('PUT', `/api/admin/devices/${d.id}`, { max_connections: 11 })).status, 400);
+  });
+
+  test('se puede fijar al agregarlo', async () => {
+    const u = await cliente();
+    const x = (await agregar(u, { connect_by: 'm3u', max_connections: 1 })).data;
+    assert.equal((await equipo(x.device_id)).max_connections, 1);
+  });
+});

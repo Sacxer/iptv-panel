@@ -24,6 +24,7 @@ import {
   DEVICE_OWNERSHIP,
   DEVICE_SOURCE_LABEL,
   DEVICE_TYPE_LABEL,
+  DEVICE_CONNECTION_OPTIONS,
 } from '../../utils/labels';
 import { AlertTypeIcon } from './AlertTypeIcon';
 import { LugarEquipo } from './LugarEquipo';
@@ -51,6 +52,7 @@ function emptyDevice(): DeviceInput {
     inventory_status: 'available',
     user_id: null,
     notes: '',
+    max_connections: null,
   };
 }
 
@@ -90,6 +92,7 @@ export function DeviceFormModal({
         inventory_status: device.inventory_status,
         user_id: device.user_id,
         notes: device.notes ?? '',
+        max_connections: device.max_connections,
       });
       setClientLabel(device.username ? `${device.username}${device.client_name ? ` · ${device.client_name}` : ''}` : '');
     } else {
@@ -217,6 +220,13 @@ export function DeviceFormModal({
             setClientLabel(u?.username ?? '');
             if (u && form.inventory_status === 'available') set('inventory_status', 'assigned');
           }}
+        />
+      </FormField>
+      <FormField label="Conexiones de este equipo" hint="Cuántos canales puede ver a la vez. El total del cliente sigue siendo el tope.">
+        <Select
+          value={form.max_connections === null ? '' : String(form.max_connections)}
+          onChange={(v) => set('max_connections', v === '' ? null : Number(v))}
+          options={DEVICE_CONNECTION_OPTIONS}
         />
       </FormField>
       <FormField label="Notas">
@@ -540,6 +550,11 @@ export function DeviceDetailModal({
             </DetailRow>
             <DetailRow label="Dónde está">
               <LugarEquipo location={d.location} links />
+            </DetailRow>
+            <DetailRow label="Conexiones">
+              {d.max_connections === null
+                ? `Las del cliente (${d.active_connections} en uso)`
+                : d.max_connections === 0 ? 'Bloqueado: no puede ver' : `${d.active_connections} de ${d.max_connections} a la vez`}
             </DetailRow>
             <DetailRow label="MAC">
               <span className="mono">{d.mac || '—'}</span>

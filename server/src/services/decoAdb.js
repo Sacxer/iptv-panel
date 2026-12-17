@@ -375,10 +375,13 @@ export async function installOn(ip, { closeAdb = false, conf, files }) {
     log.push('La depuración quedó abierta: el agente todavía no pudo hablar con el panel y sería la única forma de volver a entrar.');
   } else if (closeAdb) {
     // Con el agente reportando ya no hace falta la depuración abierta en la red.
+    // Sin reiniciar el equipo (el cliente puede estar viendo): se reinicia solo el servicio de depuración, unos
+    // segundos después, para que deje de escuchar en la red ya. Los ajustes quedan para los próximos encendidos.
     await paso('cerrar depuración', ['-s', target, 'shell',
-      'setprop persist.service.adb.enable 0; setprop service.adb.tcp.port -1; setprop persist.adb.tcp.port ""'], { timeout: 20_000 });
+      'setprop persist.service.adb.enable 0; setprop service.adb.tcp.port -1; setprop persist.adb.tcp.port ""; '
+      + '( trap "" HUP; sleep 3; setprop ctl.restart adbd ) </dev/null >/dev/null 2>&1 &'], { timeout: 20_000 });
   }
-  await paso('reiniciar', ['-s', target, 'reboot'], { timeout: 30_000 });
+  // Sin reiniciar: el instalador ya dejó el agente corriendo.
   await adb(['disconnect', target], { timeout: 10_000 });
   return { ok: true, log, agentId: id };
 }

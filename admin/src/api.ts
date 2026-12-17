@@ -388,7 +388,7 @@ export const api = {
     activationCodes: (id: number) => get<ActivationCode[]>(`/users/${id}/activation-codes`),
     createActivationCode: (id: number, input?: { hours?: number; note?: string }) =>
       post<NewActivationCode>(`/users/${id}/activation-code`, input ?? {}),
-    addDevice: (id: number, input: { connect_by: ConnectBy; name?: string; notes?: string; mac?: string }) =>
+    addDevice: (id: number, input: { connect_by: ConnectBy; name?: string; notes?: string; mac?: string; max_connections?: number | null }) =>
       post<DeviceAccess>(`/users/${id}/devices`, input),
     revokeActivationCode: (id: number, codeId: number) => del(`/users/${id}/activation-codes/${codeId}`),
   },
